@@ -1,0 +1,28 @@
+Esta version del código implementa pohibiciones de mezclas.
+Esta version tiene cambios respecto a la MCwGBv4. Además prohibe las mezlcas de A con C y todas. 
+Se controla con la constante #define TyposRestringidos 1 y #define Todos 1 del archivo Solution.h
+A con B
+A con C
+B con C
+Supongo que con eso basta.
+
+Se controla con la constante #define TyposRestringidos 1 y #define Todos 0 del archivo Solution.h
+Solo prohibe A con C.
+
+Esta version es la de la revision 2. Usa cuatro operadores que se utilizan en un esquema tipo VNS.
+Este version se basa en la version 5.4
+Se selecciona un par de rutas en cada caso y se aplican los operadores a cada par de rutas generando el vecindario completo y la mejor solucion.
+Tiene problemas con los casos con una única ruta (TSP)
+
+Usa tiempo máximo de ejecución como criterio de parada.
+
+Basada en la version 5.5v2, pero considerando estancamiento en cada operador antes de terminar dicho paso.
+Considera primera mejora.
+if(improve) current_mov = 0;
+else current_mov = (current_mov + 1)%nop;
+
+MCGBv1 no usa el shift
+MCGBv2 usa el shift.
+
+08.12.21 Me deshice del problema de liberación que generaban recollected y unsatified
+
