@@ -11,6 +11,7 @@
 #include "DosOpt.h"
 #include "OROpt.h"
 #include "Shift.h"
+#include "Permutations.h"
 
 bool reachTime(clock_t t0, clock_t tBest, int TMAX){
     clock_t t2 = clock();
@@ -28,7 +29,7 @@ bool reachTime(clock_t t0, clock_t tBest, int TMAX){
 
 
 int main(int argc, char *argv[]) {
-    if(argc < 5){
+    if(argc < 6){
         cout << "Wrong number of parameters! "<< endl;
         return 0;
     }
@@ -38,6 +39,13 @@ int main(int argc, char *argv[]) {
     //float PRESTART(atof(argv[4]));
     //int MaxPERT(atoi(argv[5]));
     int TMAX(atoi(argv[4]));
+    int PERT(atoi(argv[5]));
+    int IDSEQ(atoi(argv[6]));
+
+    cout << "Instance: " << instance << endl;
+    cout << "Seed: " << seed << ", RCL: " << RCL << ", TMAX: " << TMAX 
+         << ", PERT: " << PERT << ", IDSEQ: " << IDSEQ << endl;
+
     
     srand(seed);
 
@@ -51,6 +59,7 @@ int main(int argc, char *argv[]) {
     
     ProblemInstance *problemInstance;
     problemInstance = r.readInputFile(); 
+    Permutations *permutations;
     
     //RCL = RCL*(problemInstance->getNumberOfNodes()/100.00); //Porcentajes
     if(RCL< 0 || RCL > 1){
@@ -110,9 +119,9 @@ int main(int argc, char *argv[]) {
 
     bool improvement, Gimprovement;
     int j = 0, nop = 4;
-    int moves[nop] = {0, 1, 2, 3};
+    std::array<int, 4> moves = permutations->getPermutationById(IDSEQ);
     int current_mov;// = 0; //Inicio con el operador ó puedo determinar orden aleatorio en cada iteración
-    int PERT = 2;
+
     
     while(true){
         j++;
@@ -378,7 +387,7 @@ int main(int argc, char *argv[]) {
                 }
 
                 if((rand_mov == 3) && (currentSolution->routes.size() > 1)){
-		    cont++;
+		            cont++;
                     if(debug) cout << "OR OPT perturbation" << endl;
                     stableSolution->resetSolution(*currentSolution);
                     int size=currentSolution->random_int_number(1, 3); //entre 1 y 3
@@ -396,7 +405,7 @@ int main(int argc, char *argv[]) {
                             
                     if(!orOpt->movement(currentSolution, route1, route2, size, index1, index2)){
                         currentSolution->resetSolution(*stableSolution);
-			cont--;
+			            cont--;
                     }
                             
 //                     route1 = currentSolution->routes[route_index1]; //Cambian los punteros

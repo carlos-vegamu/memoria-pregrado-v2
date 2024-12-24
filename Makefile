@@ -1,9 +1,10 @@
 #+ compilar con -fprofile-generate
 #+ ejecución corta
 #+ compilar con -fprofile-use
-OBJS = main.o Node.o Truck.o ProblemInstance.o Reader.o Solution.o Route.o Trip.o Construction.o ReorderNodes.o DosOpt.o  Shift.o OROpt.o ExchangeNodes.o
+OBJS = main.o Node.o Truck.o ProblemInstance.o Reader.o Solution.o Route.o Trip.o Construction.o ReorderNodes.o DosOpt.o  Shift.o OROpt.o ExchangeNodes.o Permutations.o
 #CFLAGS = -std=c++1y -O3 -g -ggdb -fprofile-generate #-fmax-errors=1  #-ggdb for debug
 CFLAGS = -std=c++1y -O3 -g -ggdb# -fprofile-use #-fmax-errors=1  #-ggdb for debug
+#CFLAGS = -std=c++1y -O0 -g -fsanitize=address,undefined
 
 instance=cALL
 seed=762
@@ -11,9 +12,11 @@ RCL=0.4
 TMAX=3600
 #TMAX=1000
 TMAX2=120
+PERT=3
+IDSEQ=1
 
-ARGS = $(seed) $(RCL) $(TMAX)
-ARGS2 = $(seed) $(RCL) $(TMAX2)
+ARGS = $(seed) $(RCL) $(TMAX) $(PERT) $(IDSEQ)
+ARGS2 = $(seed) $(RCL) $(TMAX2) $(PERT) $(IDSEQ)
 
 all: MCGB
 
