@@ -6,7 +6,7 @@ OBJS = main.o Node.o Truck.o ProblemInstance.o Reader.o Solution.o Route.o Trip.
 CFLAGS = -std=c++1y -O3 -g -ggdb# -fprofile-use #-fmax-errors=1  #-ggdb for debug
 #CFLAGS = -std=c++1y -O0 -g -fsanitize=address,undefined
 
-instance=cALL
+instance=c1
 seed=762
 RCL=0.4
 TMAX=3600
