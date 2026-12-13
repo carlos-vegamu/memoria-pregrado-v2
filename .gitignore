@@ -1,0 +1,12 @@
+# Build artefacts
+MCGB
+*.o
+*.swp
+.lock
+
+# Generated / large local data (kept on disk, not versioned)
+Respaldos_S*/
+predictedResultsFiles*/
+inst/instanciac_*.inst
+irace.Rdata
+*.log

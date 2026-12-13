@@ -1,0 +1,2 @@
+execDir = "."
+targetRunner = "./ILS.sh"

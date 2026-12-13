@@ -1,0 +1,3 @@
+execDir = "."
+targetRunner = "./ILS.sh"
+trainInstancesFile = "/home/cvega/iraceCarlos/MC_irace/inst/instanciac_c1.inst"

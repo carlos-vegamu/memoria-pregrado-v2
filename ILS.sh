@@ -1,0 +1,37 @@
+#!/bin/bash
+# irace target runner.
+#
+# irace calls: targetRunner configID instanceID seed instanceName [paramName value]...
+#   $1 config ID, $2 instance ID, $3 seed, $4 instance name
+#   $5/RCL  $6/RCL value  $7/PERT  $8/PERT value  $9/IDSEQ  $10/IDSEQ value
+#
+# Prints "<cost> <elapsed_seconds>" on stdout.
+set -u
+
+BASE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+cd "$BASE" || exit 1
+
+seed=$3
+instance=$4
+RCL=$6
+PERT=${8:-3}
+IDSEQ=${10:-0}
+TMAX=${MCGB_TMAX:-60}
+
+resultFile=$(mktemp)
+trap 'rm -f "$resultFile"' EXIT
+
+start_time=$(date +%s.%N)
+./MCGB "$instance" "$seed" "$RCL" "$TMAX" "$PERT" "$IDSEQ" > "$resultFile" 2>&1
+status=$?
+end_time=$(date +%s.%N)
+elapsed=$(awk -v a="$start_time" -v b="$end_time" 'BEGIN { printf "%.6f", b - a }')
+
+# Final objective value only: MCGB prints F.O. every time the incumbent improves.
+COST=$(grep -oE 'F\.O\. = -?[0-9.]+' "$resultFile" | tail -n 1 | awk '{print $3}')
+
+if [[ $status -ne 0 || -z "$COST" ]]; then
+    echo "NA $elapsed"
+    exit 0
+fi
+echo "$COST $elapsed"
