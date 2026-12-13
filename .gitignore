@@ -3,6 +3,7 @@ MCGB
 *.o
 *.swp
 .lock
+__pycache__/
 
 # Generated / large local data (kept on disk, not versioned)
 Respaldos_S*/

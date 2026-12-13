@@ -1,6 +1,11 @@
 import os
 import re
 
+# Root that contains the Respaldos_S<seed>/ directories.
+# Default is the current directory (where new tuning runs write).
+# For the archived pre-fix data: RESPALDOS_ROOT=/home/cvega/iraceCarlos/_archive/Respaldos_pre_fix
+RESPALDOS_ROOT = os.environ.get("RESPALDOS_ROOT", ".")
+
 def extract_best_results(file_path):
     """
     Extracts the most recent top 3 elite configurations and their mean values from a file.
@@ -90,7 +95,7 @@ for instance in instances:
     with open(output_filename, 'w') as output_file:
         output_file.write(f"Best Results for Instance {instance}\n\n")
         for seed in seeds:
-            folder = f"./Respaldos_S{seed}"
+            folder = os.path.join(RESPALDOS_ROOT, f"Respaldos_S{seed}")
             if os.path.exists(folder):
                 extract_and_append_all_results(folder, instance, str(seed), output_file)
             else:

@@ -9,8 +9,10 @@ _Last updated: 2026-12-13, after cleanup round 1._
 - The fixed solver is **committed and tagged** (`fb0e48e`, tag `v7.3-fixed`), rebuilt from source, and the rebuilt binary is deployed to `MC_irace/MCGB`.
 - The pre-fix mess is **archived and removed** (logs, contaminated campaign, stale extractors, broken CSVs). The working tree dropped from 1,937 to 1,586 files (~51 MB → ~36 MB); everything removed is recoverable from `iraceCarlos/_archive/`.
 - The experiment harness was **repaired**: per-instance tuning files (no shared mutable state), correct final-`F.O.` parsing, clean CSV output, versioned output directory for new runs.
-- **Three decisions block the new campaign:** (1) which milk-blending restriction variant is the model of record, (2) drop `IDSEQ` from tuning and re-tune, (3) regenerate the ML predictions/models, because all labels came from the defective solver.
-- All pre-fix results (tuning and evaluation) are obsolete but preserved for reference.
+- **Blending model resolved:** `0/0` (unrestricted blending) is the model of record; no code change.
+- **Two tuning decisions remain** (advisor): keep or drop `IDSEQ`, and keep or drop the saturated instances c2/c7/c10. **The ML predictions/models must be regenerated**, because all labels came from the defective solver.
+- **Parallel tuning is wired in and validated** (`irace --parallel` + outer `parallel`), and the pre-fix tuning logs were archived.
+- All pre-fix results are obsolete for the new campaign but preserved for reference.
 
 ---
 
@@ -19,8 +21,8 @@ _Last updated: 2026-12-13, after cleanup round 1._
 | Path | Size | Contents |
 |---|---|---|
 | `MCwGBv7.2_VRNS/` | 11 MB | Solver source, 74 instances, fixed `MCGB` (git repo) |
-| `iraceCarlos/MC_irace/` | ~22 MB | Thesis workspace: scripts, tuning data, clean pre-fix results |
-| `iraceCarlos/_archive/` | 3 MB | Recoverable archives of everything removed this round |
+| `iraceCarlos/MC_irace/` | ~8.4 MB | Thesis workspace: scripts, tuning data, clean pre-fix results |
+| `iraceCarlos/_archive/` | ~17 MB | Recoverable archives (pre-fix logs, old campaigns, NK work) |
 | `R/` | 33 MB | Installed R library (`irace`, `Rcpp`, …) |
 
 `MC_irace` now contains:
@@ -33,11 +35,14 @@ tune-conf  tune-conf_base  toTune/ALL.tune
 inst/instanciac_c1..c10.inst          # immutable per-instance files
 input_files/all_best_results_c1..c10.txt
 predictedResultsFiles2/               # clean pre-fix campaign (270 runs)
-Respaldos_S*/                          # pre-fix irace logs (20 seeds)
 Instances/                             # 74 .mcgb instances
 MCGB                                   # fixed binary (v7.3)
-CURRENT_STATE.md  .gitignore
+PIPELINE.md  CURRENT_STATE.md  .gitignore
 ```
+
+Pre-fix tuning logs were moved to
+`iraceCarlos/_archive/Respaldos_pre_fix/` (20 seed directories); new runs write
+fresh `Respaldos_S<seed>/` directories here.
 
 ---
 
@@ -74,14 +79,16 @@ Component map (unchanged):
 
 | File | Change |
 |---|---|
-| `ToDoIRACE.sh` | One immutable `inst/instanciac_<set>.inst` per instance; a per-run `tune-conf_<set>`; `mkdir -p`; per-seed timing log; no `sed` mutation |
+| `ToDoIRACE.sh` | One immutable `inst/instanciac_<set>.inst` per instance; a per-run `tune-conf_<set>`; `mkdir -p`; per-seed timing log; no `sed` mutation; forwards `IRACE_PARALLEL` to `--parallel` |
+| `ALL.sh` | Exposes `NCORES`/`IRACE_PARALLEL`, prints total concurrency |
 | `ILS.sh` | Correct arg positions kept; final `F.O.` only (`tail -1`); `TMAX` from `MCGB_TMAX`; safe temp files; `NA` on failure |
 | `process_vrp.sh` | Rewritten: one row per `(seed, config)`, no multi-line fields, output next to input |
 | `parse_mcgb_output.py` | New robust parser: final scalars, route table, milk type/truck (the old parser usually emitted `N/A`) |
 | `run_parallel.sh` | Uses the new parser/outputs; `NCORES`/`TMAX` overridable |
 | `run_experiments.sh` | Outputs to `predictedResultsFiles_v73/` by default so the archived campaign is never mixed in |
-| `extractDataPerInstanceUtil.py` | Writes directly to `input_files/` |
+| `extractDataPerInstanceUtil.py` | Writes directly to `input_files/`; `RESPALDOS_ROOT` selects the log root |
 | `ILS_reduced.config` | New RCL+PERT-only search space for stable tuning |
+| `PIPELINE.md` | New end-to-end runbook |
 
 Verified: `ILS.sh` returned `665.873 7.744820`; a dry-run of `ToDoIRACE.sh` generated correct per-run configs; `process_vrp.sh` produced clean `results_c1.csv` and `routes_c1.csv` with correct milk types/trucks.
 
@@ -102,6 +109,7 @@ Archive: `iraceCarlos/_archive/mc_irace_prefix_data.tar.gz` (~432 KB) and `.../n
 | `.RData`, `.Rhistory`, `.lock`, `.swp`, `output_results/`, `inst/newOutput.log` | Junk |
 | `all_results_summary.txt`, `processed_results.txt`, `irace.Rdata` | Header-only / obsolete state |
 | `iraceCarlos/` NK-landscape work (`ga-nk*`, `inst/nk_*`, `IRACE_nk_*`, `Respaldos_S0`, `tempErr.out.log`, …) | Unrelated to the thesis |
+| `Respaldos_S*/` (20 seed dirs) | Moved to `iraceCarlos/_archive/Respaldos_pre_fix/`; pre-fix tuning data |
 
 **`predictedResultsFiles/` deletion is safe**: the clean campaign (`predictedResultsFiles2/`, 270/270 runs with `F.O.`) covers the same 9 instances × 3 methods × 10 seeds. The archived copy keeps the 230 pre-fix runs in case they are needed for a "before" comparison.
 
@@ -119,17 +127,41 @@ Archive: `iraceCarlos/_archive/mc_irace_prefix_data.tar.gz` (~432 KB) and `.../n
 
 1. **`IDSEQ` is almost irrelevant.** `main.cpp` shuffles the operator order at every iteration `j > 1`, so `IDSEQ` only fixes the **first** sweep. Over a 60 s or 3600 s run it has no measurable effect. Tuning 24 values of it injects pure noise into the race.
 2. **Budget mismatch.** `ILS.sh` tuned at `TMAX = 60 s`, while evaluation used `3600/7200/10800 s`. With the `TMAX/4` stagnation rule, a tuning run effectively stops after ~15 s without improvement. Parameters selected on a 60 s budget are not necessarily best at 1 h.
-3. **Saturated instances.** c2, c7, c10 return identical `F.O.` for any parameters (verified), so their races cannot discriminate; the winner is just the first sampled config.
+3. **Saturated instances.** c2, c7, c10 return identical `F.O.` for any parameters; their races cannot discriminate and the winner is just the first sampled config. Evidence in §4.1.1.
 4. **Small budget vs. search space.** 2,000 experiments per (instance, seed) over `RCL × PERT × IDSEQ` is not enough; 20 seeds produced 20 distinct winners on most instances.
 5. **Time-based stopping is machine-dependent.** `clock()` makes results sensitive to CPU load/speed; comparisons across machines are not reproducible.
 6. **Two RNG sources.** `srand/rand` for the algorithm and `std::mt19937` for shuffling; a single seeded generator would be cleaner.
 
+### 4.1.1 Evidence for saturation (2026-12-13)
+
+Grid: 8 parameter sets (RCL ∈ {0.20, 0.35, 0.50, 0.65, 0.80, 1.00}, PERT ∈ {1,2,3,4}, IDSEQ ∈ {0,3,7,9,12,17,23}) × 3 seeds (11, 22, 33) = 24 runs per instance, `TMAX = 25 s`, same binary.
+
+| Instance | Runs | Distinct F.O. | Min | Max | SD |
+|---|---:|---:|---:|---:|---:|
+| c1 (control) | 24 | **16** | 663.174 | 674.541 | 2.7072 |
+| c2 | 24 | **1** | 508.515 | 508.515 | 0 |
+| c7 | 24 | **1** | 65.877 | 65.877 | 0 |
+| c10 | 24 | **1** | 597.100 | 597.100 | 0 |
+
+For c2/c7/c10 the milk revenue, number of routes and total collected milk are also constant across all 24 runs. A longer budget (`TMAX = 180 s`, two extreme configurations) reproduces exactly the same values (c2 508.515, c7 65.877, c10 597.100), so this is not a "needs more time" effect.
+
+**Mechanism.** `COSTO_TPTE` is the **longest route distance** (e.g. c2 always 744), not the sum of route distances. `F.O. = INGRESO_LECHE − COSTO_TPTE`. In these instances every configuration reaches the same longest-route bound, so the objective is flat even though the route assignments differ. Instance shape supports this:
+
+| Instance | Farms | Trucks | Capacity | Demand | Cap/demand | Farm types (A/B/C) |
+|---|---:|---:|---:|---:|---:|---|
+| c1 | 30 | 3 | 90000 | 80749 | 1.11 | 15/13/2 |
+| c2 | 20 | 3 | 90000 | 83501 | 1.08 | 14/6/0 |
+| c7 | 28 | 1 | 30000 | 20274 | 1.48 | 10/16/2 |
+| c10 | 10 | 2 | 60000 | 50340 | 1.19 | 7/2/1 |
+
+c7 is a single-truck TSP with large slack, c10 has only 10 farms, and c2 has no type-C farms and is 89% type A. c1 is the largest and most heterogeneous. This explains why c1 is sensitive and the other three are not. (The pre-fix evaluation also showed zero variance for c11, c13, c16, c18 and c22, which may share the same effect; worth checking before the new campaign.)
+
 ### 4.2 Recommended settings
 
-- Use `ILS_reduced.config` (`RCL`, `PERT` only) and fix `IDSEQ = 0`. This cuts the space by 24×.
-- Tune at the same `TMAX` used for evaluation. If that is too expensive, use a **two-stage** protocol: tune at 60 s, then re-evaluate the top 5–10 elites at the real budget and select on that.
-- Exclude c2/c7/c10 from tuning (use them only as sanity checks), or replace them with harder instances.
-- Raise `--max-experiments` and/or use irace `--parallel`; keep `deterministic = FALSE`.
+- **`IDSEQ` decision postponed** until the advisor discussion. Two options: (a) keep `ILS.config` and tune it, or (b) use `ILS_reduced.config` (RCL+PERT, `IDSEQ` fixed to 0). Option (b) cuts the space 24× and removes noise, but changes the experimental design. If the decision is to keep `IDSEQ`, consider changing `main.cpp` so the chosen order constrains **all** sweeps, not just the first; that is an algorithm change and needs separate validation.
+- **Match budgets:** tune with the same `MCGB_TMAX` used at evaluation. If 3600 s per evaluation is too expensive, use the two-stage protocol (short tuning, re-select top elites at the real budget) and report it.
+- **Saturated instances:** decision postponed. Until then, c2/c7/c10 produce arbitrary ties; do not use them as tuning labels.
+- Use `irace --parallel` with an explicit concurrency budget; keep `deterministic = FALSE`.
 - Keep a fixed seed list and the same seed across configurations (irace already pairs seeds per instance repetition).
 - Optionally add an iteration-based stopping criterion to MCGB so results do not depend on wall/CPU speed.
 
@@ -137,53 +169,49 @@ Archive: `iraceCarlos/_archive/mc_irace_prefix_data.tar.gz` (~432 KB) and `.../n
 
 My earlier concern is now **withdrawn as a likely cause**. A probe run confirmed irace calls the target runner as `configID instanceID seed instanceName params...`; `ILS.sh` uses the right positions, and `sed -i` uses atomic rename, so readers never see a partial file. No evidence of mislabelled runs was found. The probability of a collision was low; nevertheless the new design (one immutable file per instance + one config file per run) eliminates the class of problem entirely.
 
+### 4.4 Parallel execution
+
+`ToDoIRACE.sh` now forwards `IRACE_PARALLEL` to `irace --parallel`; `ALL.sh` exports it and prints the total concurrency (`NCORES × IRACE_PARALLEL`). Keep it ≤ `nproc` (32 here). Parallel scheduling changes experiment order, so a campaign is reproducible for a fixed `(seed, IRACE_PARALLEL)` but not across different parallel settings — record it.
+
+Pilot validated on c1: `MAX_EVALS=200`, `--parallel 4`, `MCGB_TMAX=10` → 200 evaluations in 285 s, elite configs produced, no `NA`s. Full commands are in `PIPELINE.md`.
+
 ---
 
-## 5. Open question for the advisor: milk-blending restrictions
+## 5. Milk-blending restrictions — resolved: `0/0`
 
-### 5.1 What the flags do
+Confirmed: **`0/0` (unrestricted blending) is the model of record.** No code change is needed; the current `Solution.h` is correct.
 
-Types are stored as `0 = A`, `1 = B`, `2 = C`. `Solution.h` currently has:
+### 5.1 Flag semantics (for reference)
 
-```cpp
-#define TyposRestringidos 0
-#define Todos 0
-```
+Types are stored as `0 = A`, `1 = B`, `2 = C`.
 
 | Flags | Behaviour |
 |---|---|
-| `TyposRestringidos 0` | **No restriction**: any route may mix A, B and C freely. `cType` is never set/enforced. |
-| `TyposRestringidos 1`, `Todos 1` | **Strict segregation**: every farm in a route must have the same type. |
-| `TyposRestringidos 1`, `Todos 0` | **Only A+C forbidden**; A+B and B+C allowed. This is the variant described in `README`. |
+| `TyposRestringidos 0` | **No restriction**: any route may mix A, B and C freely. `cType` is never set/enforced. **Current / intended.** |
+| `TyposRestringidos 1`, `Todos 1` | Strict segregation: every farm in a route must have the same type. |
+| `TyposRestringidos 1`, `Todos 0` | Only A+C forbidden; A+B and B+C allowed (the variant described in the solver `README`). |
 
-Enforcement points: `Solution::isFeasible`, `updateSolution`/`updateSolution2`/`stepUpdateSolution`, `updateCriticalType`, `Solution::check`, and the critical-type recomputation in `ExchangeNodes`/`OROpt`.
+Enforcement points (inactive under `0/0`): `Solution::isFeasible`, `updateSolution`/`updateSolution2`/`stepUpdateSolution`, `updateCriticalType`, `Solution::check`, and the critical-type recomputation in `ExchangeNodes`/`OROpt`.
 
-### 5.2 Impact
+### 5.2 Consequence
 
-- With the current `0/0` setting the solver is solving a **relaxation** of the version described in the README. Routes may combine A and C, so the feasible region is larger and `F.O.` can be higher; the structure and number of routes change.
-- Results obtained with `0/0` are **not comparable** to results with `1/0` or `1/1`. The tuning results (`RCL`, `PERT`) may also differ because the neighbourhood feasibility changes.
-- If the thesis definition forbids A+C, the pre-fix and any new `0/0` results do not answer the stated problem.
-- There is a minor inconsistency: `updateCriticalType` reads `Todos` without checking `TyposRestringidos`. Avoid mixed settings such as `0/1`.
-- Because the flags are compile-time `#define`s, comparing variants requires recompiling; a runtime flag would be preferable for the experiments.
-
-### 5.3 What to ask the advisor
-
-1. Which variant is the **model of record**: unrestricted blending, A+C forbidden, or full segregation?
-2. Should the thesis report one variant or a comparison of the three?
-3. If restrictions are part of the model, should the flags become runtime parameters (recommended) so both variants can be run without recompiling?
-
-Until this is settled, do not start the new tuning campaign.
+- All current and future results solve the **unrestricted-blending** problem. Do not change the flags mid-campaign.
+- If a comparison is ever wanted, keep `0/0` as the baseline and treat `1/0` / `1/1` as separate experiments (they require a recompile).
+- The solver `README` still describes the restricted variants. Note in the thesis (or update the README) that `0/0` is the intended model, to avoid future confusion.
 
 ---
 
 ## 6. Remaining risks / next steps
 
-- [ ] Confirm the blending variant and set the flags (advisor).
-- [ ] Re-run tuning with the fixed binary, `ILS_reduced.config`, and a corrected budget/instance set.
+- [x] Blending variant resolved: `0/0` is the model of record.
+- [x] Pre-fix tuning logs moved to `iraceCarlos/_archive/Respaldos_pre_fix/`.
+- [ ] Decide whether `IDSEQ` stays in the search space or the operator order is made to constrain all sweeps (`main.cpp` change), then re-tune.
+- [ ] Decide with the advisor whether c2/c7/c10 (and possibly c11/c13/c16/c18/c22) stay in the tuning set.
+- [ ] Align tuning and evaluation budgets (`MCGB_TMAX`); choose matched-budget or two-stage.
+- [ ] Re-run tuning with the fixed binary and `irace --parallel`, keeping `NCORES × IRACE_PARALLEL ≤ nproc`.
 - [ ] Regenerate the ML predictions and retrain the XGB / Feed Forward / Merge models on post-fix labels; the current parameters are hard-coded and pre-fix.
 - [ ] Update `run_experiments.sh` parameters after the models are retrained.
-- [ ] Consider version-stamping every output (binary hash, flags, commit) and keeping a manifest per campaign.
-- [ ] Decide whether the pre-fix `Respaldos_S*/` and `predictedResultsFiles2/` should be kept long-term or archived once the new data exists.
+- [ ] Version-stamp every campaign (binary hash, flags, search space, `TMAX`, `IRACE_PARALLEL`, seed list, commit).
 - [ ] Optional solver hygiene: single seeded `mt19937`; remove unused/TODO methods (`getUnfilledRoutes`, `routeVisitsAtLeastOneFarm/MoreThanOneFarm`); make stopping criterion machine-independent.
 
 ---
@@ -191,6 +219,7 @@ Until this is settled, do not start the new tuning campaign.
 ## 7. Retained pre-fix findings (for the thesis narrative)
 
 - All pre-fix data: irace logs 2025-03…05, evaluation outputs 2025-06-13…15; the fixed solver is 2026-11-16.
-- c2/c7/c10 are parameter-saturated; their tuned winners are arbitrary ties.
+- c2/c7/c10 are parameter-saturated: 24-run grid → 1 distinct `F.O.` each, versus 16 for c1 (SD 2.71); reproduced at `TMAX=180 s`. `COSTO_TPTE` is the longest route, and every configuration reaches the same bound.
 - On c1…c9, 20 irace seeds produced 20 distinct winners; only `PERT` was stable per instance (c6: 4 in 20/20; c5: 19/20; c4: 14/20; c3: 14/20 = 1; c8: 16/20 = 1).
 - `predictedResultsFiles/` contained 40 runs with no `F.O.` due to the `a62`/`a80` filename error; the clean rerun is `predictedResultsFiles2/`.
+- irace `--parallel` pilot (c1, 200 evaluations, 4 workers, `TMAX=10`): 285 s, no `NA`s, valid elites.

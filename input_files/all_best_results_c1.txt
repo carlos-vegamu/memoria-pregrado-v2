@@ -22,9 +22,9 @@ From IRACE_c1_129.out_4.log (File variant 4):
 203 RCL 0.8494 PERT 1 IDSEQ 7 + mean value N/A
 
 From IRACE_c1_129.out_5.log (File variant 5):
-258 RCL 0.7236 PERT 1 IDSEQ 9 + mean value 664.0092
+155 RCL 0.8964 PERT 1 IDSEQ 3 + mean value 665.0729
+279 RCL 0.2256 PERT 4 IDSEQ 6 + mean value 664.457
 88 RCL 0.3168 PERT 3 IDSEQ 1 + mean value N/A
-203 RCL 0.8494 PERT 1 IDSEQ 7 + mean value N/A
 
 Results from Seed 137:
 From IRACE_c1_137.out.log (Main file):
@@ -73,9 +73,9 @@ From IRACE_c1_279.out_4.log (File variant 4):
 244 RCL 0.7198 PERT 4 IDSEQ 8 + mean value N/A
 
 From IRACE_c1_279.out_5.log (File variant 5):
-244 RCL 0.7198 PERT 4 IDSEQ 8 + mean value 664.1784
+65 RCL 0.7206 PERT 4 IDSEQ 12 + mean value 664.6541
+244 RCL 0.7198 PERT 4 IDSEQ 8 + mean value N/A
 75 RCL 0.6706 PERT 3 IDSEQ 11 + mean value N/A
-65 RCL 0.7206 PERT 4 IDSEQ 12 + mean value 664.0832222
 
 Results from Seed 672:
 From IRACE_c1_672.out.log (Main file):
@@ -101,7 +101,7 @@ From IRACE_c1_672.out_4.log (File variant 4):
 From IRACE_c1_672.out_5.log (File variant 5):
 241 RCL 0.2840 PERT 1 IDSEQ 9 + mean value 665.0313333
 279 RCL 0.2850 PERT 1 IDSEQ 9 + mean value N/A
-170 RCL 0.6893 PERT 1 IDSEQ 13 + mean value 663.96025
+285 RCL 0.2765 PERT 1 IDSEQ 9 + mean value N/A
 
 Results from Seed 195:
 From IRACE_c1_195.out.log (Main file):
@@ -125,9 +125,9 @@ From IRACE_c1_195.out_4.log (File variant 4):
 111 RCL 0.3149 PERT 2 IDSEQ 5 + mean value 665.0766923
 
 From IRACE_c1_195.out_5.log (File variant 5):
-111 RCL 0.3149 PERT 2 IDSEQ 5 + mean value 665.0766923
+111 RCL 0.3149 PERT 2 IDSEQ 5 + mean value 664.94525
 232 RCL 0.3114 PERT 2 IDSEQ 6 + mean value N/A
-111 RCL 0.3149 PERT 2 IDSEQ 5 + mean value 665.0766923
+213 RCL 0.6795 PERT 4 IDSEQ 0 + mean value N/A
 
 Results from Seed 666:
 From IRACE_c1_666.out.log (Main file):
@@ -151,9 +151,9 @@ From IRACE_c1_666.out_4.log (File variant 4):
 117 RCL 0.6983 PERT 2 IDSEQ 13 + mean value N/A
 
 From IRACE_c1_666.out_5.log (File variant 5):
-225 RCL 0.3601 PERT 2 IDSEQ 15 + mean value 663.4001818
-202 RCL 0.5153 PERT 2 IDSEQ 12 + mean value N/A
-117 RCL 0.6983 PERT 2 IDSEQ 13 + mean value N/A
+202 RCL 0.5153 PERT 2 IDSEQ 12 + mean value 664.7681
+225 RCL 0.3601 PERT 2 IDSEQ 15 + mean value 663.0276
+82 RCL 0.5622 PERT 2 IDSEQ 12 + mean value 663.45125
 
 Results from Seed 429:
 From IRACE_c1_429.out.log (Main file):
@@ -179,7 +179,7 @@ From IRACE_c1_429.out_4.log (File variant 4):
 From IRACE_c1_429.out_5.log (File variant 5):
 283 RCL 0.3429 PERT 4 IDSEQ 19 + mean value 663.9354444
 123 RCL 0.2202 PERT 4 IDSEQ 20 + mean value N/A
-35 RCL 0.5563 PERT 2 IDSEQ 7 + mean value 664.099
+207 RCL 0.6701 PERT 2 IDSEQ 3 + mean value N/A
 
 Results from Seed 762:
 From IRACE_c1_762.out.log (Main file):
@@ -280,9 +280,9 @@ From IRACE_c1_999.out_4.log (File variant 4):
 270 RCL 0.5951 PERT 1 IDSEQ 2 + mean value N/A
 
 From IRACE_c1_999.out_5.log (File variant 5):
-110 RCL 0.9205 PERT 1 IDSEQ 18 + mean value 665.6648462
-292 RCL 0.9211 PERT 1 IDSEQ 18 + mean value N/A
-293 RCL 0.9206 PERT 1 IDSEQ 18 + mean value N/A
+240 RCL 0.5747 PERT 1 IDSEQ 0 + mean value 665.8813077
+16 RCL 0.5517 PERT 1 IDSEQ 0 + mean value 664.3310833
+240 RCL 0.5747 PERT 1 IDSEQ 0 + mean value 665.8813077
 
 Results from Seed 729:
 From IRACE_c1_729.out.log (Main file):
@@ -306,9 +306,9 @@ From IRACE_c1_729.out_4.log (File variant 4):
 228 RCL 0.3484 PERT 2 IDSEQ 20 + mean value N/A
 
 From IRACE_c1_729.out_5.log (File variant 5):
-228 RCL 0.3484 PERT 2 IDSEQ 20 + mean value 662.832
-16 RCL 0.3016 PERT 2 IDSEQ 13 + mean value 663.7044
-228 RCL 0.3484 PERT 2 IDSEQ 20 + mean value 662.832
+16 RCL 0.3016 PERT 2 IDSEQ 13 + mean value 664.1446364
+224 RCL 0.2467 PERT 2 IDSEQ 16 + mean value N/A
+228 RCL 0.3484 PERT 2 IDSEQ 20 + mean value N/A
 
 Results from Seed 318:
 From IRACE_c1_318.out.log (Main file):
@@ -358,8 +358,8 @@ From IRACE_c1_349.out_4.log (File variant 4):
 246 RCL 0.3563 PERT 4 IDSEQ 7 + mean value N/A
 
 From IRACE_c1_349.out_5.log (File variant 5):
-289 RCL 0.3545 PERT 4 IDSEQ 7 + mean value 665.0785
-169 RCL 0.3543 PERT 4 IDSEQ 7 + mean value 664.1393333
+169 RCL 0.3543 PERT 4 IDSEQ 7 + mean value 665.15925
+236 RCL 0.3565 PERT 4 IDSEQ 7 + mean value N/A
 246 RCL 0.3563 PERT 4 IDSEQ 7 + mean value N/A
 
 Results from Seed 287:
@@ -436,9 +436,9 @@ From IRACE_c1_476.out_4.log (File variant 4):
 288 RCL 0.3353 PERT 2 IDSEQ 5 + mean value N/A
 
 From IRACE_c1_476.out_5.log (File variant 5):
-138 RCL 0.3337 PERT 2 IDSEQ 6 + mean value 664.3585556
-115 RCL 0.5603 PERT 1 IDSEQ 10 + mean value 663.987375
-288 RCL 0.3353 PERT 2 IDSEQ 5 + mean value N/A
+235 RCL 0.4510 PERT 2 IDSEQ 6 + mean value 664.424
+253 RCL 0.5076 PERT 3 IDSEQ 22 + mean value N/A
+235 RCL 0.4510 PERT 2 IDSEQ 6 + mean value 664.424
 
 Results from Seed 555:
 From IRACE_c1_555.out.log (Main file):
@@ -462,9 +462,9 @@ From IRACE_c1_555.out_4.log (File variant 4):
 239 RCL 0.6838 PERT 2 IDSEQ 3 + mean value N/A
 
 From IRACE_c1_555.out_5.log (File variant 5):
-206 RCL 0.6428 PERT 2 IDSEQ 3 + mean value 665.2641111
-262 RCL 0.6415 PERT 2 IDSEQ 3 + mean value N/A
-11 RCL 0.6511 PERT 2 IDSEQ 3 + mean value 664.6695
+11 RCL 0.6511 PERT 2 IDSEQ 3 + mean value 665.1427273
+292 RCL 0.6508 PERT 2 IDSEQ 3 + mean value N/A
+206 RCL 0.6428 PERT 2 IDSEQ 3 + mean value N/A
 
 Results from Seed 581:
 From IRACE_c1_581.out.log (Main file):
@@ -514,7 +514,7 @@ From IRACE_c1_573.out_4.log (File variant 4):
 213 RCL 0.5560 PERT 3 IDSEQ 14 + mean value N/A
 
 From IRACE_c1_573.out_5.log (File variant 5):
-259 RCL 0.6809 PERT 4 IDSEQ 12 + mean value 664.2839091
-218 RCL 0.5605 PERT 3 IDSEQ 14 + mean value N/A
-213 RCL 0.5560 PERT 3 IDSEQ 14 + mean value N/A
+256 RCL 0.5473 PERT 1 IDSEQ 7 + mean value 663.6502222
+232 RCL 0.6419 PERT 1 IDSEQ 11 + mean value N/A
+198 RCL 0.6260 PERT 1 IDSEQ 11 + mean value N/A
 
