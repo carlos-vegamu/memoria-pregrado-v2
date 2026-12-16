@@ -9,10 +9,13 @@
 #   NCORES=8  IRACE_PARALLEL=4 ./ALL.sh     # 8 seeds x 4 parallel evaluations
 set -u
 
+BASE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+cd "$BASE" || exit 1
+
 ncores=${NCORES:-20}
 export IRACE_PARALLEL=${IRACE_PARALLEL:-1}
 seedList="129 137 279 672 195 666 429 762 821 483 999 729 318 349 287 241 476 555 581 573"
 
-echo "seeds=$(echo $seedList | wc -w) NCORES=$ncores IRACE_PARALLEL=$IRACE_PARALLEL total_concurrency=$((ncores * IRACE_PARALLEL))"
+echo "seeds=$(echo $seedList | wc -w) NCORES=$ncores IRACE_PARALLEL=$IRACE_PARALLEL total_concurrency=$((ncores * IRACE_PARALLEL)) IRACE_CONFIG=${IRACE_CONFIG:-ILS.config} MCGB_TMAX=${MCGB_TMAX:-60} MAX_EVALS=${MAX_EVALS:-2000}"
 
 parallel -j "$ncores" bash ./ToDoIRACE.sh {} ::: ${seedList}

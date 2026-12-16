@@ -1,6 +1,6 @@
 # State of the MC-VRP thesis workspace
 
-_Last updated: 2026-12-13, after cleanup round 1._
+_Last updated: 2026-12-16: fixed binary redeployed after making IDSEQ order persist for the whole run; saturated training instances c2/c7/c10 replaced by c15/c50-DB/c75-DB. Earlier notes are from cleanup round 1 (2026-12-13)._
 
 ---
 
@@ -30,7 +30,7 @@ _Last updated: 2026-12-13, after cleanup round 1._
 ```
 ALL.sh  ILS.sh  ILS.config  ILS_reduced.config  ToDoIRACE.sh
 process_vrp.sh  run_parallel.sh  run_experiments.sh
-parse_mcgb_output.py  extractDataPerInstanceUtil.py
+parse_mcgb_output.py  extractDataPerInstanceUtil.py  validate_predictions.py
 tune-conf  tune-conf_base  toTune/ALL.tune
 inst/instanciac_c1..c10.inst          # immutable per-instance files
 input_files/all_best_results_c1..c10.txt
@@ -81,16 +81,16 @@ Component map (unchanged):
 |---|---|
 | `ToDoIRACE.sh` | One immutable `inst/instanciac_<set>.inst` per instance; a per-run `tune-conf_<set>`; `mkdir -p`; per-seed timing log; no `sed` mutation; forwards `IRACE_PARALLEL` to `--parallel` |
 | `ALL.sh` | Exposes `NCORES`/`IRACE_PARALLEL`, prints total concurrency |
-| `ILS.sh` | Correct arg positions kept; final `F.O.` only (`tail -1`); `TMAX` from `MCGB_TMAX`; safe temp files; `NA` on failure |
+| `ILS.sh` | Correct arg positions kept; final `F.O.` only (`tail -1`); returns `-F.O.` because irace minimizes; `TMAX` from `MCGB_TMAX`; safe temp files; `NA` on failure |
 | `process_vrp.sh` | Rewritten: one row per `(seed, config)`, no multi-line fields, output next to input |
 | `parse_mcgb_output.py` | New robust parser: final scalars, route table, milk type/truck (the old parser usually emitted `N/A`) |
 | `run_parallel.sh` | Uses the new parser/outputs; `NCORES`/`TMAX` overridable |
-| `run_experiments.sh` | Outputs to `predictedResultsFiles_v73/` by default so the archived campaign is never mixed in |
-| `extractDataPerInstanceUtil.py` | Writes directly to `input_files/`; `RESPALDOS_ROOT` selects the log root |
+| `run_experiments.sh` | Outputs to `predictedResultsFiles_v73/` by default; consumes `predicted_params.csv` via `PREDICTIONS=` (legacy hard-coded table remains as fallback) |
+| `extractDataPerInstanceUtil.py` | Writes directly to `input_files/`; `RESPALDOS_ROOT` selects the log root; handles reduced elites; `TOP_N` selects how many per log |
 | `ILS_reduced.config` | New RCL+PERT-only search space for stable tuning |
 | `PIPELINE.md` | New end-to-end runbook |
 
-Verified: `ILS.sh` returned `665.873 7.744820`; a dry-run of `ToDoIRACE.sh` generated correct per-run configs; `process_vrp.sh` produced clean `results_c1.csv` and `routes_c1.csv` with correct milk types/trucks.
+Verified: `ILS.sh` returned `-665.873 7.744820` (negated profit for irace); a dry-run of `ToDoIRACE.sh` generated correct per-run configs; `process_vrp.sh` produced clean `results_c1.csv` and `routes_c1.csv` with correct milk types/trucks.
 
 ### 3.2 Removed / archived
 
@@ -131,6 +131,7 @@ Archive: `iraceCarlos/_archive/mc_irace_prefix_data.tar.gz` (~432 KB) and `.../n
 4. **Small budget vs. search space.** 2,000 experiments per (instance, seed) over `RCL × PERT × IDSEQ` is not enough; 20 seeds produced 20 distinct winners on most instances.
 5. **Time-based stopping is machine-dependent.** `clock()` makes results sensitive to CPU load/speed; comparisons across machines are not reproducible.
 6. **Two RNG sources.** `srand/rand` for the algorithm and `std::mt19937` for shuffling; a single seeded generator would be cleaner.
+7. **Target-runner sign.** irace minimizes the value returned by the target runner, but MCGB's `F.O.` is profit (`INGRESO_LECHE − COSTO_TPTE`), where higher is better. `ILS.sh` now returns `-F.O.` so the race maximizes profit. Before reusing any pre-fix tuning labels, verify that the old target runner negated the objective too; if it returned positive `F.O.`, those elites were selected backwards.
 
 ### 4.1.1 Evidence for saturation (2026-12-13)
 
@@ -203,10 +204,11 @@ Enforcement points (inactive under `0/0`): `Solution::isFeasible`, `updateSoluti
 
 ## 6. Remaining risks / next steps
 
+- [x] Target-runner sign fixed: `ILS.sh` returns `-F.O.` so irace maximizes profit.
 - [x] Blending variant resolved: `0/0` is the model of record.
 - [x] Pre-fix tuning logs moved to `iraceCarlos/_archive/Respaldos_pre_fix/`.
 - [ ] Decide whether `IDSEQ` stays in the search space or the operator order is made to constrain all sweeps (`main.cpp` change), then re-tune.
-- [ ] Decide with the advisor whether c2/c7/c10 (and possibly c11/c13/c16/c18/c22) stay in the tuning set.
+- [ ] Decide with the advisor whether c2/c7/c10 (and possibly c11/c13/c16/c18/c22) stay in the tuning set. **Update 2026-12-16:** c2/c7/c10 were removed from training; `toTune/ALL.tune` and the extractor now use `c1,c3,c4,c5,c6,c8,c9,c12,c15,c50-DB,c75-DB,a55-DB,a61-DB`. `c12`, `a55-DB` and `a61-DB` were added for sensitivity and size coverage; `c12` was moved out of the held-out evaluation set, which is now `c11,c13,c14,c16,c18,c22,a62-DB,a80-DB`.
 - [ ] Align tuning and evaluation budgets (`MCGB_TMAX`); choose matched-budget or two-stage.
 - [ ] Re-run tuning with the fixed binary and `irace --parallel`, keeping `NCORES × IRACE_PARALLEL ≤ nproc`.
 - [ ] Regenerate the ML predictions and retrain the XGB / Feed Forward / Merge models on post-fix labels; the current parameters are hard-coded and pre-fix.
@@ -223,3 +225,4 @@ Enforcement points (inactive under `0/0`): `Solution::isFeasible`, `updateSoluti
 - On c1…c9, 20 irace seeds produced 20 distinct winners; only `PERT` was stable per instance (c6: 4 in 20/20; c5: 19/20; c4: 14/20; c3: 14/20 = 1; c8: 16/20 = 1).
 - `predictedResultsFiles/` contained 40 runs with no `F.O.` due to the `a62`/`a80` filename error; the clean rerun is `predictedResultsFiles2/`.
 - irace `--parallel` pilot (c1, 200 evaluations, 4 workers, `TMAX=10`): 285 s, no `NA`s, valid elites.
+- Pre-fix irace logs show **positive** mean values. irace minimises the target-runner value, so the old harness was minimising profit instead of maximising it. Those elite selections are backwards; do not reuse them. The fixed `ILS.sh` returns `-F.O.`.

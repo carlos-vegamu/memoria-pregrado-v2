@@ -31,11 +31,12 @@ while IFS= read -r line; do
         continue
     fi
     # "1 RCL 0.8960 PERT 1 IDSEQ 3 + mean value 663.174"
-    if [[ $line =~ ^([0-9]+)\ RCL\ ([0-9.]+)\ PERT\ ([0-9]+)\ IDSEQ\ ([0-9]+) ]]; then
+    # "1 RCL 0.8960 PERT 1 + mean value 663.174"   (ILS_reduced.config: IDSEQ fixed to 0)
+    if [[ $line =~ ^([0-9]+)\ RCL\ ([0-9.]+)\ PERT\ ([0-9]+)(\ IDSEQ\ ([0-9]+))? ]]; then
         id="${BASH_REMATCH[1]}"
         rcl="${BASH_REMATCH[2]}"
         pert="${BASH_REMATCH[3]}"
-        idseq="${BASH_REMATCH[4]}"
+        idseq="${BASH_REMATCH[5]:-0}"
         key="${current_seed}_${rcl}_${pert}_${idseq}"
         if grep -qxF "$key" "$PROCESSED"; then
             continue

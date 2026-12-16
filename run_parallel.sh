@@ -5,10 +5,24 @@
 # input_files/results_<instance>.csv and input_files/routes_<instance>.csv.
 set -u
 
+BASE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+cd "$BASE" || exit 1
+
 NCORES=${NCORES:-10}
 TMAX=${TMAX:-60}
 
-INPUT_FILES=(input_files/all_best_results_c{1..10}.txt)
+# Explicit files win; otherwise use every extracted elite file.
+if (( $# > 0 )); then
+    INPUT_FILES=("$@")
+else
+    shopt -s nullglob
+    INPUT_FILES=(input_files/all_best_results_*.txt)
+fi
+
+if (( ${#INPUT_FILES[@]} == 0 )); then
+    echo "No input_files/all_best_results_*.txt found; run extractDataPerInstanceUtil.py first." >&2
+    exit 1
+fi
 
 chmod +x ./process_vrp.sh
 

@@ -28,10 +28,14 @@ end_time=$(date +%s.%N)
 elapsed=$(awk -v a="$start_time" -v b="$end_time" 'BEGIN { printf "%.6f", b - a }')
 
 # Final objective value only: MCGB prints F.O. every time the incumbent improves.
-COST=$(grep -oE 'F\.O\. = -?[0-9.]+' "$resultFile" | tail -n 1 | awk '{print $3}')
+FO=$(grep -oE 'F\.O\. = -?[0-9.]+' "$resultFile" | tail -n 1 | awk '{print $3}')
 
-if [[ $status -ne 0 || -z "$COST" ]]; then
+if [[ $status -ne 0 || -z "$FO" ]]; then
     echo "NA $elapsed"
     exit 0
 fi
+
+# irace MINIMIZES the value returned by the target runner. MCGB's F.O. is profit
+# (milk revenue - transport cost), so it must be negated to make irace maximize it.
+COST=$(awk -v f="$FO" 'BEGIN { printf "%.6f", -f }')
 echo "$COST $elapsed"
