@@ -1,18 +1,21 @@
 # State of the MC-VRP thesis workspace
 
-_Last updated: 2026-12-16: fixed binary redeployed after making IDSEQ order persist for the whole run; saturated training instances c2/c7/c10 replaced by c15/c50-DB/c75-DB. Earlier notes are from cleanup round 1 (2026-12-13)._
+_Last updated: 2026-12-17: campaign-readiness remediation applied; no experiment or data-generation campaign was started. Earlier notes are retained for historical context._
 
 ---
 
 ## 0. TL;DR
 
-- The fixed solver is **committed and tagged** (`fb0e48e`, tag `v7.3-fixed`), rebuilt from source, and the rebuilt binary is deployed to `MC_irace/MCGB`.
-- The pre-fix mess is **archived and removed** (logs, contaminated campaign, stale extractors, broken CSVs). The working tree dropped from 1,937 to 1,586 files (~51 MB → ~36 MB); everything removed is recoverable from `iraceCarlos/_archive/`.
-- The experiment harness was **repaired**: per-instance tuning files (no shared mutable state), correct final-`F.O.` parsing, clean CSV output, versioned output directory for new runs.
-- **Blending model resolved:** `0/0` (unrestricted blending) is the model of record; no code change.
-- **Two tuning decisions remain** (advisor): keep or drop `IDSEQ`, and keep or drop the saturated instances c2/c7/c10. **The ML predictions/models must be regenerated**, because all labels came from the defective solver.
-- **Parallel tuning is wired in and validated** (`irace --parallel` + outer `parallel`), and the pre-fix tuning logs were archived.
-- All pre-fix results are obsolete for the new campaign but preserved for reference.
+- The whole-run `IDSEQ` solver is **committed and tagged** at `c7388d9` (`v7.4-fixed`). Repository and deployed `MCGB` MD5 values both equal `464a02cea4c3ccd0b639024e747e0267`.
+- `ILS.config` (`RCL`, `PERT`, `IDSEQ`) is the only search space. `ILS_reduced.config` was deleted because persistent `IDSEQ` makes its rationale obsolete.
+- Seven stale pre-fix elite files were moved to `_archive/MC_irace_pre_fix_elites_2026-12-17/`; `input_files/` is empty and generated labels/results are git-ignored.
+- Extraction now requires all 20 seeds × 13 instances, exactly one TANDA per race by default, normal irace completion, and negative post-fix objectives. It rejects missing, partial, mixed, or backwards campaigns before writing.
+- Tuning, rescoring, and evaluation now propagate failures. Rescoring/evaluation reject invalid output, avoid promoting partial files, and refuse destructive overwrites.
+- Route CSV parsing uses actual per-route distances from `Muestra Ruta Ordenada`, not the solver's cumulative `Ruta: totalDistance` values. No C++ file was edited for this remediation.
+- `ILS.sh`, the CSV parser, and evaluation reject consistency-error text even though the solver still prints `Solution checked!` unconditionally.
+- Prediction validation requires exactly the eight held-out instances × three models = 24 rows. Evaluation expects 240 files for ten seeds and requires `PREDICTIONS`; legacy parameters need explicit `ALLOW_LEGACY=1`.
+- **Selected experimental protocol:** matched, uniform `TMAX=1800` CPU seconds for tuning, elite rescoring, and every evaluation instance/model, with `MAX_EVALS=300`. The former legacy 3600/7200/10800 evaluation budgets and 60-second tuning default are not part of this campaign.
+- The notebooks in `notebooks/` are the ML source of truth. Their random-split validation, Merge integration, export, and baseline work remain pending. **No new tuning, extraction, rescoring, ML training, or evaluation campaign has been started.**
 
 ---
 
@@ -28,13 +31,13 @@ _Last updated: 2026-12-16: fixed binary redeployed after making IDSEQ order pers
 `MC_irace` now contains:
 
 ```
-ALL.sh  ILS.sh  ILS.config  ILS_reduced.config  ToDoIRACE.sh
+ALL.sh  ILS.sh  ILS.config  ToDoIRACE.sh
 process_vrp.sh  run_parallel.sh  run_experiments.sh
 parse_mcgb_output.py  extractDataPerInstanceUtil.py  validate_predictions.py
 tune-conf  tune-conf_base  toTune/ALL.tune
-inst/instanciac_c1..c10.inst          # immutable per-instance files
-input_files/all_best_results_c1..c10.txt
-predictedResultsFiles2/               # clean pre-fix campaign (270 runs)
+inst/instanciac_<13 tuning names>.inst # immutable per-instance files
+input_files/                           # empty until a fresh, complete campaign
+predictedResultsFiles2/                # clean pre-fix campaign (270 runs)
 Instances/                             # 74 .mcgb instances
 MCGB                                   # fixed binary (v7.3)
 PIPELINE.md  CURRENT_STATE.md  .gitignore
@@ -70,6 +73,9 @@ Component map (unchanged):
 - Test runs on the rebuilt binary: `c1 = 665.873`, `c2 = 508.515`, `c11 = 128.37`, all ending with `Solution checked!`.
 - Repeated run with the same seed/args reproduced `665.873`.
 - Committed as `fb0e48e` ("Fix ILS driver defects and rebuild MCGB"), tag `v7.3-fixed`.
+- Whole-run `IDSEQ` persistence was subsequently committed as `c7388d9`, tag `v7.4-fixed`, with its already-built matching binary. An isolated rebuild on 2026-12-17 succeeded and reproduced the c1 smoke objective `659.947`.
+- A full-space irace pilot on 2026-12-17 completed 200 evaluations with four workers and `MCGB_TMAX=10` in 290 seconds. Objectives were negative and elites were produced (`IDSEQ` 18, 21, 22).
+- All 13 tuning and 8 evaluation instances passed one-second smoke runs on 2026-12-16.
 
 ---
 
@@ -79,18 +85,19 @@ Component map (unchanged):
 
 | File | Change |
 |---|---|
-| `ToDoIRACE.sh` | One immutable `inst/instanciac_<set>.inst` per instance; a per-run `tune-conf_<set>`; `mkdir -p`; per-seed timing log; no `sed` mutation; forwards `IRACE_PARALLEL` to `--parallel` |
-| `ALL.sh` | Exposes `NCORES`/`IRACE_PARALLEL`, prints total concurrency |
-| `ILS.sh` | Correct arg positions kept; final `F.O.` only (`tail -1`); returns `-F.O.` because irace minimizes; `TMAX` from `MCGB_TMAX`; safe temp files; `NA` on failure |
-| `process_vrp.sh` | Rewritten: one row per `(seed, config)`, no multi-line fields, output next to input |
-| `parse_mcgb_output.py` | New robust parser: final scalars, route table, milk type/truck (the old parser usually emitted `N/A`) |
-| `run_parallel.sh` | Uses the new parser/outputs; `NCORES`/`TMAX` overridable |
-| `run_experiments.sh` | Outputs to `predictedResultsFiles_v73/` by default; consumes `predicted_params.csv` via `PREDICTIONS=` (legacy hard-coded table remains as fallback) |
-| `extractDataPerInstanceUtil.py` | Writes directly to `input_files/`; `RESPALDOS_ROOT` selects the log root; handles reduced elites; `TOP_N` selects how many per log |
-| `ILS_reduced.config` | New RCL+PERT-only search space for stable tuning |
+| `ToDoIRACE.sh` | Immutable per-instance inputs and per-race checkpoints; now aggregates irace failures and exits nonzero |
+| `ALL.sh` | Explicit concurrency budget; propagates GNU Parallel/job failure |
+| `ILS.sh` | Negates final profit; returns `NA` on solver failure, missing completion, or consistency-error text |
+| `process_vrp.sh` | Full-layout elite parsing; rejects any failed run and atomically promotes complete run/route CSVs |
+| `parse_mcgb_output.py` | Validates output before writing; supports `--check-only`; detects consistency errors and parses true per-route distance |
+| `run_parallel.sh` | Parallel rescoring with overridable resources and nonzero failure propagation |
+| `run_experiments.sh` | Requires validated predictions; validates each output, refuses overwrites, counts valid runs, and exits nonzero on any failure |
+| `extractDataPerInstanceUtil.py` | Requires complete post-fix logs for all expected races, rejects mixed TANDA/positive objectives, validates before writing |
+| `validate_predictions.py` | Requires exactly 24 rows for the eight held-out instances and three models, with finite in-range values |
+| `ILS_reduced.config` | Deleted; persistent `IDSEQ` is tuned through `ILS.config` |
 | `PIPELINE.md` | New end-to-end runbook |
 
-Verified: `ILS.sh` returned `-665.873 7.744820` (negated profit for irace); a dry-run of `ToDoIRACE.sh` generated correct per-run configs; `process_vrp.sh` produced clean `results_c1.csv` and `routes_c1.csv` with correct milk types/trucks.
+Verified: objective negation, full-space pilot, isolated solver rebuild, all-instance smoke runs, parser route distances, prediction-table rejection cases, and failure propagation. Tests use temporary directories only; no campaign data was generated.
 
 ### 3.2 Removed / archived
 
@@ -110,14 +117,16 @@ Archive: `iraceCarlos/_archive/mc_irace_prefix_data.tar.gz` (~432 KB) and `.../n
 | `all_results_summary.txt`, `processed_results.txt`, `irace.Rdata` | Header-only / obsolete state |
 | `iraceCarlos/` NK-landscape work (`ga-nk*`, `inst/nk_*`, `IRACE_nk_*`, `Respaldos_S0`, `tempErr.out.log`, …) | Unrelated to the thesis |
 | `Respaldos_S*/` (20 seed dirs) | Moved to `iraceCarlos/_archive/Respaldos_pre_fix/`; pre-fix tuning data |
+| `input_files/all_best_results_{c1,c3,c4,c5,c6,c8,c9}.txt` | Quarantined in `_archive/MC_irace_pre_fix_elites_2026-12-17/`; positive means and five mixed TANDA variants |
+| `ILS_reduced.config` | Deleted; its first-sweep-only `IDSEQ` rationale no longer applies |
 
 **`predictedResultsFiles/` deletion is safe**: the clean campaign (`predictedResultsFiles2/`, 270/270 runs with `F.O.`) covers the same 9 instances × 3 methods × 10 seeds. The archived copy keeps the 230 pre-fix runs in case they are needed for a "before" comparison.
 
 ### 3.3 Git
 
-- `MCwGBv7.2_VRNS`: `fb0e48e`, tag `v7.3-fixed` (source + rebuilt binary).
-- `MC_irace`: `45238f1` (harness fixes, cleanup, tracked `input_files/all_best_results_*.txt`, `.gitignore` for logs/data).
-- `MCGB` is ignored in `MC_irace`; the canonical binary lives in the solver repo.
+- `MCwGBv7.2_VRNS`: `c7388d9`, tag `v7.4-fixed` (persistent-IDSEQ source + matching binary). The earlier `fb0e48e`/`v7.3-fixed` tag is retained.
+- `MC_irace`: readiness remediation is present in the working tree; generated elites and result CSVs are ignored. The three staged notebook renames predate this remediation and were preserved.
+- `MCGB` is ignored in `MC_irace`; the canonical binary lives in the solver repo and both MD5 values are `464a02cea4c3ccd0b639024e747e0267`.
 
 ---
 
@@ -125,7 +134,7 @@ Archive: `iraceCarlos/_archive/mc_irace_prefix_data.tar.gz` (~432 KB) and `.../n
 
 ### 4.1 Why the old tuning was unstable
 
-1. **`IDSEQ` is almost irrelevant.** `main.cpp` shuffles the operator order at every iteration `j > 1`, so `IDSEQ` only fixes the **first** sweep. Over a 60 s or 3600 s run it has no measurable effect. Tuning 24 values of it injects pure noise into the race.
+1. **`IDSEQ` was almost irrelevant before `v7.4-fixed` (historical).** The old driver shuffled operator order after the first sweep. The current solver keeps the selected order for the whole run, so `IDSEQ` is now included in `ILS.config`; the reduced configuration was removed.
 2. **Budget mismatch.** `ILS.sh` tuned at `TMAX = 60 s`, while evaluation used `3600/7200/10800 s`. With the `TMAX/4` stagnation rule, a tuning run effectively stops after ~15 s without improvement. Parameters selected on a 60 s budget are not necessarily best at 1 h.
 3. **Saturated instances.** c2, c7, c10 return identical `F.O.` for any parameters; their races cannot discriminate and the winner is just the first sampled config. Evidence in §4.1.1.
 4. **Small budget vs. search space.** 2,000 experiments per (instance, seed) over `RCL × PERT × IDSEQ` is not enough; 20 seeds produced 20 distinct winners on most instances.
@@ -146,7 +155,7 @@ Grid: 8 parameter sets (RCL ∈ {0.20, 0.35, 0.50, 0.65, 0.80, 1.00}, PERT ∈ {
 
 For c2/c7/c10 the milk revenue, number of routes and total collected milk are also constant across all 24 runs. A longer budget (`TMAX = 180 s`, two extreme configurations) reproduces exactly the same values (c2 508.515, c7 65.877, c10 597.100), so this is not a "needs more time" effect.
 
-**Mechanism.** `COSTO_TPTE` is the **longest route distance** (e.g. c2 always 744), not the sum of route distances. `F.O. = INGRESO_LECHE − COSTO_TPTE`. In these instances every configuration reaches the same longest-route bound, so the objective is flat even though the route assignments differ. Instance shape supports this:
+**Mechanism (corrected 2026-12-17).** `COSTO_TPTE` is the **sum of trip distances across all routes** (`Solution::getTotalBenefit`), not the longest-route distance. `F.O. = INGRESO_LECHE − COSTO_TPTE`. The observed objective remains flat on these instances even though route assignments differ, but the earlier longest-route explanation was incorrect. The `Ruta: totalDistance` print is cumulative across routes; the CSV parser now uses each `Muestra Ruta Ordenada` distance instead. Instance shape:
 
 | Instance | Farms | Trucks | Capacity | Demand | Cap/demand | Farm types (A/B/C) |
 |---|---:|---:|---:|---:|---:|---|
@@ -159,9 +168,9 @@ c7 is a single-truck TSP with large slack, c10 has only 10 farms, and c2 has no 
 
 ### 4.2 Recommended settings
 
-- **`IDSEQ` decision postponed** until the advisor discussion. Two options: (a) keep `ILS.config` and tune it, or (b) use `ILS_reduced.config` (RCL+PERT, `IDSEQ` fixed to 0). Option (b) cuts the space 24× and removes noise, but changes the experimental design. If the decision is to keep `IDSEQ`, consider changing `main.cpp` so the chosen order constrains **all** sweeps, not just the first; that is an algorithm change and needs separate validation.
-- **Match budgets:** tune with the same `MCGB_TMAX` used at evaluation. If 3600 s per evaluation is too expensive, use the two-stage protocol (short tuning, re-select top elites at the real budget) and report it.
-- **Saturated instances:** decision postponed. Until then, c2/c7/c10 produce arbitrary ties; do not use them as tuning labels.
+- **Search space resolved:** use `ILS.config` with `RCL`, `PERT`, and whole-run `IDSEQ`; no reduced variant remains.
+- **Budget protocol resolved:** matched, uniform `TMAX=1800` CPU seconds for candidate generation, elite labels, and final evaluation; `MAX_EVALS=300`. This favors selection fidelity over runtime and replaces the legacy per-instance evaluation budgets.
+- **Saturated training instances resolved:** c2/c7/c10 are excluded; evaluation instances remain held out as documented in `PIPELINE.md`.
 - Use `irace --parallel` with an explicit concurrency budget; keep `deterministic = FALSE`.
 - Keep a fixed seed list and the same seed across configurations (irace already pairs seeds per instance repetition).
 - Optionally add an iteration-based stopping criterion to MCGB so results do not depend on wall/CPU speed.
@@ -174,7 +183,7 @@ My earlier concern is now **withdrawn as a likely cause**. A probe run confirmed
 
 `ToDoIRACE.sh` now forwards `IRACE_PARALLEL` to `irace --parallel`; `ALL.sh` exports it and prints the total concurrency (`NCORES × IRACE_PARALLEL`). Keep it ≤ `nproc` (32 here). Parallel scheduling changes experiment order, so a campaign is reproducible for a fixed `(seed, IRACE_PARALLEL)` but not across different parallel settings — record it.
 
-Pilot validated on c1: `MAX_EVALS=200`, `--parallel 4`, `MCGB_TMAX=10` → 200 evaluations in 285 s, elite configs produced, no `NA`s. Full commands are in `PIPELINE.md`.
+Pilot validated on c1 with the full space: `MAX_EVALS=200`, `--parallel 4`, `MCGB_TMAX=10` → 200 evaluations in 290 s, negative objectives, and valid elites. Full commands are in `PIPELINE.md`.
 
 ---
 
@@ -207,12 +216,13 @@ Enforcement points (inactive under `0/0`): `Solution::isFeasible`, `updateSoluti
 - [x] Target-runner sign fixed: `ILS.sh` returns `-F.O.` so irace maximizes profit.
 - [x] Blending variant resolved: `0/0` is the model of record.
 - [x] Pre-fix tuning logs moved to `iraceCarlos/_archive/Respaldos_pre_fix/`.
-- [ ] Decide whether `IDSEQ` stays in the search space or the operator order is made to constrain all sweeps (`main.cpp` change), then re-tune.
-- [ ] Decide with the advisor whether c2/c7/c10 (and possibly c11/c13/c16/c18/c22) stay in the tuning set. **Update 2026-12-16:** c2/c7/c10 were removed from training; `toTune/ALL.tune` and the extractor now use `c1,c3,c4,c5,c6,c8,c9,c12,c15,c50-DB,c75-DB,a55-DB,a61-DB`. `c12`, `a55-DB` and `a61-DB` were added for sensitivity and size coverage; `c12` was moved out of the held-out evaluation set, which is now `c11,c13,c14,c16,c18,c22,a62-DB,a80-DB`.
-- [ ] Align tuning and evaluation budgets (`MCGB_TMAX`); choose matched-budget or two-stage.
-- [ ] Re-run tuning with the fixed binary and `irace --parallel`, keeping `NCORES × IRACE_PARALLEL ≤ nproc`.
-- [ ] Regenerate the ML predictions and retrain the XGB / Feed Forward / Merge models on post-fix labels; the current parameters are hard-coded and pre-fix.
-- [ ] Update `run_experiments.sh` parameters after the models are retrained.
+- [x] `IDSEQ` persists for the whole run, is committed/tagged, and remains in `ILS.config`.
+- [x] c2/c7/c10 removed from training; thirteen-instance training and eight-instance held-out sets are synchronized.
+- [x] Stale elite files quarantined and strict extraction/failure/validity/prediction checks added.
+- [x] Protocol recorded: matched uniform `TMAX=1800`, `MAX_EVALS=300`; script defaults and runbook are synchronized.
+- [ ] When authorized, run fresh tuning with `v7.4-fixed`, `MCGB_TMAX=1800`, `MAX_EVALS=300`, keeping `NCORES × IRACE_PARALLEL ≤ nproc`.
+- [ ] Improve the source-of-truth notebooks in a later ML session using `ML_FOLLOWUP_PROMPT.md`: grouped validation, leakage checks, repeated-run aggregation, Merge integration, non-ML baseline, and `predicted_params.csv` export.
+- [ ] Only after post-fix labels and validated predictions exist, run evaluation in a fresh directory and require 240 valid outputs for ten seeds.
 - [ ] Version-stamp every campaign (binary hash, flags, search space, `TMAX`, `IRACE_PARALLEL`, seed list, commit).
 - [ ] Optional solver hygiene: single seeded `mt19937`; remove unused/TODO methods (`getUnfilledRoutes`, `routeVisitsAtLeastOneFarm/MoreThanOneFarm`); make stopping criterion machine-independent.
 
@@ -221,7 +231,7 @@ Enforcement points (inactive under `0/0`): `Solution::isFeasible`, `updateSoluti
 ## 7. Retained pre-fix findings (for the thesis narrative)
 
 - All pre-fix data: irace logs 2025-03…05, evaluation outputs 2025-06-13…15; the fixed solver is 2026-11-16.
-- c2/c7/c10 are parameter-saturated: 24-run grid → 1 distinct `F.O.` each, versus 16 for c1 (SD 2.71); reproduced at `TMAX=180 s`. `COSTO_TPTE` is the longest route, and every configuration reaches the same bound.
+- c2/c7/c10 are parameter-saturated: 24-run grid → 1 distinct `F.O.` each, versus 16 for c1 (SD 2.71); reproduced at `TMAX=180 s`. The saturation observation is retained, but its former longest-route explanation was corrected: `COSTO_TPTE` sums trip distance over all routes.
 - On c1…c9, 20 irace seeds produced 20 distinct winners; only `PERT` was stable per instance (c6: 4 in 20/20; c5: 19/20; c4: 14/20; c3: 14/20 = 1; c8: 16/20 = 1).
 - `predictedResultsFiles/` contained 40 runs with no `F.O.` due to the `a62`/`a80` filename error; the clean rerun is `predictedResultsFiles2/`.
 - irace `--parallel` pilot (c1, 200 evaluations, 4 workers, `TMAX=10`): 285 s, no `NA`s, valid elites.

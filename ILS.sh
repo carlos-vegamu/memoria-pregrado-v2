@@ -16,7 +16,7 @@ instance=$4
 RCL=$6
 PERT=${8:-3}
 IDSEQ=${10:-0}
-TMAX=${MCGB_TMAX:-60}
+TMAX=${MCGB_TMAX:-1800}
 
 resultFile=$(mktemp)
 trap 'rm -f "$resultFile"' EXIT
@@ -30,7 +30,11 @@ elapsed=$(awk -v a="$start_time" -v b="$end_time" 'BEGIN { printf "%.6f", b - a 
 # Final objective value only: MCGB prints F.O. every time the incumbent improves.
 FO=$(grep -oE 'F\.O\. = -?[0-9.]+' "$resultFile" | tail -n 1 | awk '{print $3}')
 
-if [[ $status -ne 0 || -z "$FO" ]]; then
+# The solver currently prints "Solution checked!" even after some consistency
+# errors, so require both the completion marker and an error-free log.
+if [[ $status -ne 0 || -z "$FO" ]] \
+    || ! grep -q 'Solution checked!' "$resultFile" \
+    || grep -qE 'ERROR|No se recoge toda la leche|no es visitada!|FUE VISITADA MAS DE UNA VEZ' "$resultFile"; then
     echo "NA $elapsed"
     exit 0
 fi

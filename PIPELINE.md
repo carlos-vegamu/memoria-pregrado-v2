@@ -1,12 +1,12 @@
 # Experiment pipeline — runbook
 
-_Last verified: 2026-12-13 against `MCwGBv7.2_VRNS` @ `fb0e48e` (tag `v7.3-fixed`),
+_Last verified: 2026-12-17 against `MCwGBv7.2_VRNS` @ `c7388d9` (tag `v7.4-fixed`),
 deployed `MCGB` md5 `464a02cea4c3ccd0b639024e747e0267`, irace `4.1.ef8598f`, 32 CPUs._
 
 This runbook is the contract between three things:
 
 1. the tuning harness in this directory,
-2. the ML pipeline that runs in Google Colab (not stored in this repo),
+2. the ML notebooks in `notebooks/` (the source of truth, executable in Google Colab),
 3. the evaluation harness that compares the predicted parameters.
 
 It is written for a human running a campaign **and** for an agent that needs to
@@ -26,7 +26,7 @@ cd /home/cvega/iraceCarlos/MC_irace
 | GNU `parallel` | `/usr/bin/parallel` |
 | Python | `python3` with the standard library (`validate_predictions.py`, extractors) |
 | Shell tools | `awk`, `bc`, `/usr/bin/time`, `grep`, `sed` |
-| Solver source | `/home/cvega/MCwGBv7.2_VRNS` at `fb0e48e` / `v7.3-fixed` |
+| Solver source | `/home/cvega/MCwGBv7.2_VRNS` at `c7388d9` / `v7.4-fixed` |
 | CPUs | `nproc` (32 on this machine); concurrency must fit |
 
 ---
@@ -80,12 +80,12 @@ better. irace **minimises** the value returned by the target runner. Therefore
 | Stage | Command (details below) | Main output |
 |---|---|---|
 | Build | `make clean && make` in the solver repo | `MCGB` with matching md5 |
-| Pilot | `irace ... -p ILS_reduced.config --max-experiments 200` | proof that the harness works |
+| Pilot | `irace ... -p ILS.config --max-experiments 200` | proof that the harness works |
 | Tune | `IRACE_CONFIG=... ./ALL.sh` | `Respaldos_S<seed>/IRACE_*.log` |
 | Extract | `python3 extractDataPerInstanceUtil.py` | `input_files/all_best_results_*.txt` |
 | Re-score | `NCORES=10 TMAX=B ./run_parallel.sh` | `input_files/results_*.csv`, `routes_*.csv` |
 | Learn (Colab) | notebook | `predicted_params.csv` |
-| Evaluate | `PREDICTIONS=... ./run_experiments.sh` | `predictedResultsFiles_v73/*` |
+| Evaluate | `PREDICTIONS=... ./run_experiments.sh` | `predictedResultsFiles_v74/*` |
 | Summarise | `python3 predictedResultsFiles2/extract_data.py <dir>` | `summary_sorted.txt` |
 
 ---
@@ -98,28 +98,26 @@ manifest in §11.
 | Decision | Sensible default | Where it lives |
 |---|---|---|
 | Tuning instances | `c1,c3,c4,c5,c6,c8,c9,c12,c15,c50-DB,c75-DB,a55-DB,a61-DB` | `toTune/ALL.tune` |
-| Search space | `ILS_reduced.config` (`RCL`, `PERT`; `IDSEQ=0`) | `IRACE_CONFIG` |
-| Tuning budget | 60 s for the cheap pilot / short stage | `MCGB_TMAX` |
-| Labelling budget `B` | the budget you will actually compare at | `TMAX` in stage 4 |
+| Search space | `ILS.config` (`RCL`, `PERT`, `IDSEQ`) | `IRACE_CONFIG` |
+| Protocol | **Matched budget** for candidate generation, labelling, and evaluation | this section and §9 |
+| Tuning budget | **1800 CPU s**, uniform for every instance | `MCGB_TMAX` |
+| Labelling budget `B` | **1800 CPU s**, identical to tuning | `TMAX` in stage 4 |
 | Evaluation instances | the 8 listed above | predictions CSV |
-| Evaluation budget | 3600 s for `c*`, 7200 s `a62-DB`, 10800 s `a80-DB` | `TMAX` column |
+| Evaluation budget | **1800 CPU s**, uniform for every instance/model | `TMAX` column |
 | Tuning seeds | 20 seeds in `ALL.sh` | `ALL.sh` |
 | Evaluation seeds | a fixed list of 10 | `SEEDS` |
 
-Two decisions are still open (see `CURRENT_STATE.md`):
+Resolved design choices (see `CURRENT_STATE.md`):
 
-- **`IDSEQ`**: `main.cpp` reshuffles the operator order after the first sweep, so
-  `IDSEQ` only matters for iteration 1. The reduced space (`RCL`, `PERT`) is
-  recommended. If the advisor wants `IDSEQ` in the study, use `ILS.config`
-  instead; the rest of the pipeline supports both.
-- **Saturated instances**: `c2`, `c7`, `c10` return the same objective for every
-  parameter set. They cannot discriminate configurations and mostly add noise.
-  They have been dropped from training and replaced by `c15`, `c50-DB`,
-  `c75-DB`, `c12`, `a55-DB` and `a61-DB` (instances that showed objective
-  sensitivity in the screening grid). `c12` is therefore no longer held out.
-  This is kept in sync across `toTune/ALL.tune`, the
-  `instances` list in `extractDataPerInstanceUtil.py`, `inst/` and
-  `input_files/`.
+- **`IDSEQ` is tuned.** As of solver `v7.4-fixed`, its operator order persists for
+  the whole run. `ILS.config` is the only supported search-space file; the former
+  reduced RCL+PERT configuration was removed because its rationale was obsolete.
+- **Saturated instances**: `c2`, `c7`, `c10` returned the same objective for every
+  parameter set in screening. They have been dropped from training and replaced
+  by `c15`, `c50-DB`, `c75-DB`, `c12`, `a55-DB` and `a61-DB`. `c12` is therefore
+  no longer held out. The tuning list is kept in sync across `toTune/ALL.tune`,
+  the `INSTANCES` list in `extractDataPerInstanceUtil.py` and `inst/`.
+  `input_files/` is generated only after a complete fresh campaign.
 
 ---
 
@@ -156,7 +154,7 @@ runner, the instance file and the parameter file all work together.
 rm -f irace_pilot.Rdata
 MCGB_TMAX=10 \
 /home/cvega/R/x86_64-pc-linux-gnu-library/4.1/irace/bin/irace \
-  --seed 129 -s tune-conf -p ILS_reduced.config \
+  --seed 129 -s tune-conf -p ILS.config \
   -l irace_pilot.Rdata \
   --max-experiments 200 --parallel 4
 rm -f irace_pilot.Rdata
@@ -171,7 +169,8 @@ rm -f irace_pilot.Rdata
 - This pilot is deliberately one instance and a tiny budget. It is not a result.
 
 If irace reports `Insufficient budget ... at least N`, raise `--max-experiments`
-above the printed minimum. With the reduced space the minimum is around 96.
+above the printed minimum. The full-space pilot was verified with 200 experiments
+on 2026-12-17 (290 seconds wall time, four workers, `MCGB_TMAX=10`).
 
 ---
 
@@ -186,9 +185,9 @@ Environment knobs:
 |---|---|---|
 | `NCORES` | 20 | parallel seeds (outer GNU `parallel`) |
 | `IRACE_PARALLEL` | 1 | target runners per irace process (`--parallel`) |
-| `IRACE_CONFIG` | `ILS.config` | parameter file; set to `ILS_reduced.config` for the recommended space |
-| `MCGB_TMAX` | 60 | CPU-second budget passed to `MCGB` by `ILS.sh` |
-| `MAX_EVALS` | 2000 | `--max-experiments` per `(seed, instance)` |
+| `IRACE_CONFIG` | `ILS.config` | full `RCL`/`PERT`/`IDSEQ` search space; keep fixed within a campaign |
+| `MCGB_TMAX` | 1800 | matched CPU-second budget passed to `MCGB` by `ILS.sh` |
+| `MAX_EVALS` | 300 | `--max-experiments` per `(seed, instance)` |
 | `TANDA` | 5 | suffix in log names; keep it fixed within a campaign |
 
 **Concurrency = `NCORES × IRACE_PARALLEL` must be ≤ `nproc`.** Keep it constant
@@ -199,17 +198,17 @@ different parallel settings.
 Examples:
 
 ```bash
-# 20 seeds, one evaluation each, reduced space (recommended)
-IRACE_CONFIG=ILS_reduced.config \
-NCORES=20 IRACE_PARALLEL=1 MCGB_TMAX=60 MAX_EVALS=2000 ./ALL.sh
+# 20 seeds, one evaluation each, full search space
+IRACE_CONFIG=ILS.config \
+NCORES=20 IRACE_PARALLEL=1 MCGB_TMAX=1800 MAX_EVALS=300 ./ALL.sh
 
 # 8 seeds, four parallel evaluations each
-IRACE_CONFIG=ILS_reduced.config \
-NCORES=8 IRACE_PARALLEL=4 MCGB_TMAX=60 MAX_EVALS=2000 ./ALL.sh
+IRACE_CONFIG=ILS.config \
+NCORES=8 IRACE_PARALLEL=4 MCGB_TMAX=1800 MAX_EVALS=300 ./ALL.sh
 
 # one seed only
-IRACE_CONFIG=ILS_reduced.config \
-NCORES=1 IRACE_PARALLEL=8 MCGB_TMAX=60 MAX_EVALS=2000 ./ToDoIRACE.sh 129
+IRACE_CONFIG=ILS.config \
+NCORES=1 IRACE_PARALLEL=8 MCGB_TMAX=1800 MAX_EVALS=300 ./ToDoIRACE.sh 129
 ```
 
 Outputs:
@@ -257,18 +256,21 @@ that most often makes campaigns unaffordable; do the arithmetic before launching
 python3 extractDataPerInstanceUtil.py
 ```
 
-Writes `input_files/all_best_results_<inst>.txt` for the instances listed inside
-the script. The script reads the `seeds` and `instances` lists at the bottom;
-they must match `ALL.sh` and `toTune/ALL.tune`.
+Writes `input_files/all_best_results_<inst>.txt` for the instances in the
+script's `INSTANCES` list. `SEEDS` and `INSTANCES` must match `ALL.sh` and
+`toTune/ALL.tune`.
 
-- Works with both `ILS.config` (4 columns) and `ILS_reduced.config` (3 columns);
-  in the reduced case the missing `IDSEQ` is written as `0`.
+- Supports the full `ILS.config` layout: `RCL`, `PERT`, `IDSEQ`.
 - Keeps the top 3 elites per log by default. Set `TOP_N=10 python3 ...` if the
   ML stage needs more labelled configurations (stage 4 will then re-score more).
+- Requires every expected seed directory and exactly one log per seed/instance.
+  It rejects incomplete logs, positive pre-fix objective means, and mixed TANDA
+  variants before replacing any extracted file. `ALLOW_MULTIPLE_TANDA=1` is an
+  explicit archive-inspection override, not a production-campaign setting.
 - The `+ mean value` is the negated profit; `N/A` means that elite was never the
   best-so-far during the race. `N/A` does **not** prevent revalidation.
-- The extractor collects every matching `TANDA` variant for a seed. Keep `TANDA`
-  fixed per campaign, or remove old variants before extracting.
+- Output replacement is atomic per file, and all input validation completes
+  before extraction begins writing. Generated elite files are git-ignored.
 
 Check:
 
@@ -282,28 +284,19 @@ the new-log mean value must be **negative** (post-fix `ILS.sh`). If it is
 positive, the target runner is still returning raw profit and irace is
 minimising it; stop and fix `ILS.sh` before using the labels.
 
-Archived pre-fix logs (reference only; never use them as post-fix labels):
-
-```bash
-RESPALDOS_ROOT=/home/cvega/iraceCarlos/_archive/Respaldos_pre_fix \
-python3 extractDataPerInstanceUtil.py
-```
+Archived pre-fix logs and the seven quarantined elite files under
+`_archive/MC_irace_pre_fix_elites_2026-12-17/` are reference only. The extractor
+intentionally rejects their positive means; never use them as post-fix labels.
 
 ---
 
 ## 6. Stage 4 — re-score the elites at the real budget
 
-This is where short-budget tuning becomes comparable with evaluation. The
-default `run_parallel.sh` globs every extracted file:
+The selected matched protocol uses `TMAX=B=1800`, identical to tuning and
+evaluation. The default `run_parallel.sh` globs every extracted file:
 
 ```bash
-NCORES=10 TMAX=60 ./run_parallel.sh
-```
-
-For real work, set `TMAX` to the budget you will use for the labels, e.g. `B=3600`:
-
-```bash
-NCORES=10 TMAX=3600 ./run_parallel.sh
+NCORES=10 TMAX=1800 ./run_parallel.sh
 ```
 
 You can also pass explicit files:
@@ -315,7 +308,7 @@ You can also pass explicit files:
 Single file:
 
 ```bash
-./process_vrp.sh input_files/all_best_results_c1.txt 3600
+./process_vrp.sh input_files/all_best_results_c1.txt 1800
 ```
 
 Outputs next to each input file:
@@ -327,9 +320,12 @@ Outputs next to each input file:
 - `input_files/routes_<inst>.csv` — one row per route with cells, production,
   distance, milk type and truck.
 
-Check: `Valid` should be `TRUE` for every row, and `FO` should be the profit
-reported by `MCGB` (normally positive). If a row is `FALSE`, inspect the
-corresponding `MCGB` output before using that row as an ML label.
+Every promoted row has `Valid=TRUE`, and `FO` is the positive profit reported by
+`MCGB`. Solver/parser failure makes the whole input file fail; partial CSVs are
+not promoted. Per-route `TotalDistance` is parsed from `Muestra Ruta Ordenada`,
+not from the solver's cumulative `Ruta: ... totalDistance` field. The parser also
+rejects consistency-error text even though this solver always prints
+`Solution checked!`.
 
 > `run_parallel.sh` applies one `TMAX` to all files it is given. If you need
 > different budgets per instance, call `process_vrp.sh` once per file with the
@@ -339,29 +335,27 @@ corresponding `MCGB` output before using that row as an ML label.
 
 ## 7. Stage 5 — feature engineering and model training (Google Colab)
 
-This stage is **not in this repository**. Keep the notebook in Colab/Drive and
-version it like code. Its only required output is the CSV described in §7.4.
-The contract below is what makes the harness able to consume its result.
+The notebooks in `notebooks/` are the **source of truth** for this stage:
+`DatasetTesis.ipynb`, `XGB_thesis.ipynb`, and `Neural_Network_thesis.ipynb`.
+They may be executed in Colab, but their repository versions define the current
+methodology. Stage 5 is under review and is **not ready for the new campaign**:
+the notebooks currently use random row splits and do not export the required
+`predicted_params.csv` or a complete Merge pipeline. Do not treat their current
+random-split metrics as evidence of generalisation to unseen instances.
 
-Practical loop:
-
-1. Finish stage 4 so `input_files/results_*.csv` and `routes_*.csv` are post-fix.
-2. Upload those CSVs plus the `Instances/` files to Colab/Drive.
-3. Run feature engineering → training → prediction in the notebook.
-4. Download `predicted_params.csv`, place it in the campaign directory, and
-   validate it with §7.5.
-5. Only then run stage 6.
-
-If the notebook already emits a different layout, add one small export cell
-that writes the six-column CSV below; the rest of the harness stays unchanged.
+After fresh stage-4 labels exist, upload them with the `Instances/` files, run
+the notebooks, and add/complete the export contract below before stage 6. The
+notebook improvements and baseline design are deliberately deferred to a
+separate ML-focused session; see `ML_FOLLOWUP_PROMPT.md`. No old notebook output
+is valid for the fixed solver.
 
 ### 7.1 Inputs the notebook must receive
 
 Upload from this machine:
 
-- `input_files/results_c*.csv` and `input_files/routes_c*.csv` from stage 4
-  (post-fix labels, at budget `B`).
-- `input_files/all_best_results_c*.txt` if you want the elite configuration
+- `input_files/results_*.csv` and `input_files/routes_*.csv` from stage 4
+  (post-fix labels, at budget `B`; this includes the `a55-DB`/`a61-DB` instances).
+- `input_files/all_best_results_*.txt` if you want the elite configuration
   identity alongside the measured performance.
 - `Instances/instancia*.mcgb` for the feature engineering of the training
   instances **and** the 8 evaluation instances listed in §0.
@@ -394,21 +388,18 @@ are trying to predict back into the model for that same instance: that is
 label leakage and will produce optimistic results that do not survive the
 evaluation stage.
 
-### 7.3 Training and validation
+### 7.3 Training and validation status
 
-- Train the three models used by the comparison: XGBoost, Feed Forward, Merge
-  (ensemble/stack of the first two, or the definition used in the thesis).
-- Aggregate repeated runs to one label per `(instance, configuration)` before
-  training (mean/median `FO`), unless the model is explicitly designed for
-  run-level noise.
-- Split **by instance**, not by random rows. Leave-one-instance-out or a
-  held-out group of instances is the honest test of generalisation. Random row
-  splits leak information from the same instance/seed into both sets.
-- After validation, retrain on all tuning instances and predict for the target
-  evaluation instances.
-- Clip/round the outputs: `RCL ∈ [0.2, 1.0]`, `PERT ∈ {1,2,3,4}`,
-  `IDSEQ ∈ [0,23]` (use `IDSEQ=0` if the reduced space was tuned). `TMAX` is an
-  experimental-design choice, not a model output.
+The current notebook implementations remain authoritative while their methodology
+is reviewed. In particular, `XGB_thesis.ipynb` and `Neural_Network_thesis.ipynb`
+currently call `train_test_split` on rows. This is recorded as a known limitation,
+not silently replaced by runbook pseudocode. A later ML session must address
+instance-grouped validation, repeated-run aggregation, final retraining, Merge
+definition/integration, leakage checks, and a non-ML baseline before final claims
+are made.
+
+For any eventual export, clip/round `RCL ∈ [0.2, 1.0]`, `PERT ∈ {1,2,3,4}`, and
+`IDSEQ ∈ [0,23]`. `TMAX` is an experimental-design choice, not a model output.
 
 ### 7.4 Output contract
 
@@ -417,9 +408,9 @@ row per instance × model:
 
 ```csv
 instance,model,RCL,PERT,IDSEQ,TMAX
-c11,XGB,0.585260,4,2,3600
-c11,Feed Forward,0.668439,2,5,3600
-c11,Merge,0.585260,4,5,3600
+c11,XGB,0.585260,4,2,1800
+c11,Feed Forward,0.668439,2,5,1800
+c11,Merge,0.585260,4,5,1800
 ```
 
 Rules:
@@ -429,9 +420,9 @@ Rules:
   `Instances/instanciaa62-DB.mcgb`).
 - `model` must be exactly `XGB`, `Feed Forward` or `Merge` (the space is part
   of the output filenames).
-- `TMAX` is the CPU-second budget for the evaluation run. The legacy campaign
-  used 3600 for `c*`, 7200 for `a62-DB`, 10800 for `a80-DB`; keep that policy
-  unless the design explicitly changes it.
+- `TMAX` is the CPU-second budget for the evaluation run. The selected matched
+  protocol uses **1800 for every evaluation instance and model**, identical to
+  tuning and labelling. Do not use the legacy 3600/7200/10800 policy in this campaign.
 - The full campaign has 8 instances × 3 models = 24 rows. Missing or duplicate
   `(instance, model)` rows are pipeline errors, not "the model had no output".
 - Keep the file, the notebook version and the model seed under version control
@@ -440,14 +431,16 @@ Rules:
 ### 7.5 Validate the export before running experiments
 
 Copy the CSV into the campaign directory, for example
-`predictedResultsFiles_v73/predicted_params.csv`, then:
+`predictedResultsFiles_v74/predicted_params.csv`, then:
 
 ```bash
-python3 validate_predictions.py predictedResultsFiles_v73/predicted_params.csv
+python3 validate_predictions.py predictedResultsFiles_v74/predicted_params.csv
 ```
 
-Expected: `OK: 24 rows, 8 instances, 3 models`. The validator checks the header,
-known instance files, model names, parameter ranges and duplicate rows.
+Expected: `OK: 24 rows, 8 instances, 3 models`. The validator requires exactly
+this held-out instance set and row count, all three models per instance, no
+extras or duplicates, and finite in-range numeric parameters. Empty, partial,
+and training-instance tables are rejected.
 
 ---
 
@@ -456,9 +449,9 @@ known instance files, model names, parameter ranges and duplicate rows.
 ### 8.1 Run the campaign
 
 ```bash
-PREDICTIONS=predictedResultsFiles_v73/predicted_params.csv \
-RESULTS_DIR=predictedResultsFiles_v73 \
-LOG_FILE=predictedResultsFiles_v73/mcgb_experiment_log.txt \
+PREDICTIONS=predictedResultsFiles_v74/predicted_params.csv \
+RESULTS_DIR=predictedResultsFiles_v74 \
+LOG_FILE=predictedResultsFiles_v74/mcgb_experiment_log.txt \
 SEEDS="129 137 279 672 195 666 429 762 821 483" \
 NUM_RUNS=10 \
 ./run_experiments.sh
@@ -468,13 +461,15 @@ NUM_RUNS=10 \
 - `SEEDS` is optional. If omitted, a random seed is generated per repetition
   and written to the log; the filenames also contain it. Supply a fixed list
   when you need the campaign to be exactly reproducible.
-- `run_experiments.sh` is **serial**. With 10 seeds and the legacy budgets it
-  is about 120 CPU-hours (~5 days). Plan the window, or split the campaign by
-  seed (or by a filtered predictions CSV) with a recorded seed list. Do not
-  oversubscribe CPUs: it lengthens wall time and adds cache/memory contention,
-  even though MCGB's stopping rule itself uses CPU time.
-- Without `PREDICTIONS`, the script falls back to the old hard-coded pre-fix
-  table. That fallback is only for smoke tests; never report it as a result.
+- `run_experiments.sh` is **serial**. The eight-instance/three-model/ten-seed
+  design at uniform `TMAX=1800` has a **120 CPU-hour maximum (5 days)**. The
+  `TMAX/4` stagnation rule gives a rough 30 CPU-hour lower-scale estimate, not a
+  guarantee. Split only with a recorded seed list and fresh output directories.
+  Do not oversubscribe CPUs.
+- `PREDICTIONS` is required. The old hard-coded pre-fix table is available only
+  for an explicit smoke test with `ALLOW_LEGACY=1`; never report it as a result.
+- Invalid runs are rejected, existing result files are not overwritten, and any
+  failure makes the campaign exit nonzero with a `valid/total` summary.
 
 Outputs: one `results_<instance>_seed_<seed>_<model>.txt` per run under
 `RESULTS_DIR`, plus the log. Each file must contain `F.O.` and
@@ -483,10 +478,10 @@ Outputs: one `results_<instance>_seed_<seed>_<model>.txt` per run under
 ### 8.2 Summarise
 
 ```bash
-python3 predictedResultsFiles2/extract_data.py predictedResultsFiles_v73
+python3 predictedResultsFiles2/extract_data.py predictedResultsFiles_v74
 ```
 
-Writes `predictedResultsFiles_v73/summary_sorted.txt` with
+Writes `predictedResultsFiles_v74/summary_sorted.txt` with
 `instance,seed,type,F.O_value` (the `type` column is the model name). The script
 only extracts `F.O.`; paired statistics (mean/median by instance and model,
 paired differences, confidence intervals) are analysis work, not something the
@@ -495,8 +490,8 @@ negation applies only to what irace sees during tuning.
 
 Checks before interpreting:
 
-- 27 output files per seed, 270 for 10 seeds.
-- Every file has an `F.O.`; no missing instance or model.
+- 24 output files per seed, **240 for 10 seeds**.
+- Every file passed `parse_mcgb_output.py --check-only`; no instance/model is missing.
 - The seed set in the log matches the one in the filenames.
 - No run used the legacy pre-fix parameter table.
 
@@ -509,22 +504,25 @@ Checks before interpreting:
 1. total run time exceeds `TMAX`; or
 2. `TMAX/4` seconds have passed without a new best solution.
 
-That second rule means a `TMAX=60` run often ends around 15–60 s. It also means
-tuning at 60 s and evaluating at 3600 s is **not** a matched-budget experiment.
-Choose one protocol and state it in the thesis:
+**Selected protocol (2026-12-17): matched, uniform `TMAX=1800` CPU seconds.**
+Candidate generation in irace, stage-4 elite labels, and every final evaluation
+row all use 1800 seconds for every instance. `MAX_EVALS=300` limits the cost of
+the full `RCL × PERT × IDSEQ` search. This removes short-budget candidate
+selection bias at the cost of fewer configurations and a longer campaign.
+At this budget the stagnation interval is 450 CPU seconds.
 
-- **Two-stage (recommended on this machine):**
-  1. tune cheaply at `MCGB_TMAX=60`;
-  2. re-score the elites at the evaluation budget `B` (stage 4);
-  3. train the ML models on the `B` labels;
-  4. evaluate predictions at `B` (or the per-instance policy).
-  This is affordable, but be explicit that candidate *generation* was short.
-- **Matched budget:** set `MCGB_TMAX=B` in tuning too and reduce `MAX_EVALS`
-  (e.g. 300–500) so the campaign is affordable. Tuning and evaluation then use
-  the same budget, at the cost of fewer experiments per race.
+Planning estimates, not guarantees:
 
-Never compare runs produced with different `TMAX`, different `IRACE_PARALLEL`,
-or a different objective sign as if they were the same experiment.
+- Tuning 20 seeds × 13 instances × 300 evaluations with 20 outer workers:
+  approximately 20.3 days at the stagnation-scale average, 81.25 days at the
+  full-budget maximum.
+- Re-scoring 780 elites with ten workers: approximately 9.75–39 hours.
+- Final evaluation (240 serial runs): approximately 30–120 hours.
+
+The legacy 3600/7200/10800 evaluation policy and the 60-second two-stage tuning
+protocol do **not** belong to this campaign. Never compare runs produced with
+different `TMAX`, different `IRACE_PARALLEL`, or different objective signs as if
+they were the same experiment.
 
 ---
 
@@ -535,7 +533,7 @@ or a different objective sign as if they were the same experiment.
 | `Insufficient budget ... at least N` | raise `MAX_EVALS` above the printed minimum |
 | `Stopped because there is not enough budget left ...` | usually a **normal** end-of-race message; check that a `Best configurations` block follows it |
 | `Not enough configurations` | widen the search space or lower `minSurvival` |
-| `NA` cost from `ILS.sh` | `MCGB` failed or printed no `F.O.`; check the instance name, exit status and `MCGB` stderr |
+| `NA` cost from `ILS.sh` | `MCGB` failed, printed no `F.O.`, lacked its completion marker, or emitted consistency-error text; inspect its output |
 | `Could not open the file: Instances/...` | wrong instance name; the solver expects `Instances/instancia<name>.mcgb` (case-sensitive) |
 | Empty log / instant exit | `ILS.sh` not executable (`chmod +x ILS.sh`) or `IRACE_CONFIG` file missing |
 | Interrupted race | irace 4.1 recovery is broken; rerun that `(seed, instance)` with a fresh `TANDA`, and remove stale `./irace.Rdata` from old campaigns |
@@ -553,7 +551,7 @@ or a different objective sign as if they were the same experiment.
 - Solver commit/tag and `md5sum MCGB`.
 - irace version, R version, OS, `nproc`, machine load during the campaign.
 - `TyposRestringidos` / `Todos` values (`0/0` is the intended setting).
-- Search-space file (`ILS.config` or `ILS_reduced.config`).
+- Search-space file (`ILS.config`, including `IDSEQ`).
 - Tuning set (`toTune/ALL.tune`) and whether saturated instances were dropped.
 - `MCGB_TMAX`, `MAX_EVALS`, `TANDA`, `NCORES`, `IRACE_PARALLEL`, tuning seed list.
 - Stage 4 `TMAX` (the labelling budget `B`).
@@ -572,13 +570,15 @@ or a different objective sign as if they were the same experiment.
 | `ILS.sh` returned positive `F.O.` | returns `-F.O.`, so irace maximises profit instead of minimising it |
 | `sed -i` on one shared `inst/instanciac.inst` | one immutable `inst/instanciac_<inst>.inst` per instance |
 | one fixed `tune-conf` | per-run `tune-conf_<inst>` |
-| `ALL.sh` always used `ILS.config` | `IRACE_CONFIG` selects the search space |
+| Obsolete reduced search space | `ILS.config` tunes `RCL`, `PERT`, and persistent `IDSEQ` |
 | one shared `irace.Rdata` overwritten by concurrent races | one `irace_<inst>_<seed>.Rdata` per race (checkpoint/provenance; 4.1 recovery itself is broken) |
 | `mkdir` failed if the backup dir existed | `mkdir -p` |
 | `ILS.sh` parsed all `F.O.` lines | final `F.O.` only, then negated for irace |
 | `process_vrp.sh` multi-line CSV fields | clean CSV, one row per run + route table |
-| extractors only understood 4-column elites | both `RCL PERT [IDSEQ]` layouts; `TOP_N` controls how many elites per log |
-| output mixed into `predictedResultsFiles2/` | versioned `predictedResultsFiles_v73/` |
+| Extractors accepted partial/mixed/pre-fix logs | completed full-layout logs are required and validated before atomic output |
+| output mixed into `predictedResultsFiles2/` | versioned `predictedResultsFiles_v74/` |
 | serial evaluation | `irace --parallel` + outer `parallel` for tuning, explicit concurrency budget |
 | parameters copy-pasted into 27 hard-coded lines | `predicted_params.csv` contract + validator |
-| old logs in the working tree | archived under `iraceCarlos/_archive/` |
+| old logs/elites in the working tree | archived under `iraceCarlos/_archive/`; generated labels are git-ignored |
+| Failed jobs could exit 0 | tuning/rescoring/evaluation propagate nonzero status and reject partial outputs |
+| Cumulative route distance / unconditional validity marker | parser uses true per-route distance and rejects consistency-error text |

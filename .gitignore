@@ -9,5 +9,9 @@ __pycache__/
 Respaldos_S*/
 predictedResultsFiles*/
 inst/instanciac_*.inst
+input_files/all_best_results_*.txt
+input_files/results_*.csv
+input_files/routes_*.csv
 irace.Rdata
+irace_pilot.Rdata
 *.log

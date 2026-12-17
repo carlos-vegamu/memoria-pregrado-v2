@@ -9,7 +9,7 @@ BASE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 cd "$BASE" || exit 1
 
 NCORES=${NCORES:-10}
-TMAX=${TMAX:-60}
+TMAX=${TMAX:-1800}
 
 # Explicit files win; otherwise use every extracted elite file.
 if (( $# > 0 )); then
@@ -29,5 +29,10 @@ chmod +x ./process_vrp.sh
 echo "Starting parallel processing of ${#INPUT_FILES[@]} files using $NCORES cores (TMAX=$TMAX)..."
 
 parallel -j "$NCORES" ./process_vrp.sh {} "$TMAX" ::: "${INPUT_FILES[@]}"
+status=$?
+if [[ $status -ne 0 ]]; then
+    echo "ERROR: one or more rescoring jobs failed (parallel status=$status)." >&2
+    exit "$status"
+fi
 
 echo "All processing complete."
