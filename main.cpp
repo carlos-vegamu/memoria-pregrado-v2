@@ -1,5 +1,6 @@
 // main_fixes.cpp -- main.cpp with the following fixes (search for "FIX n"):
-//   FIX 1  IDSEQ order was shuffled before its first use -> shuffle only from iteration 2 on.
+//   FIX 1  IDSEQ order was shuffled every iteration (even before its first use) -> keep the
+//          IDSEQ order fixed for the whole run.
 //   FIX 2  "restart operators after an improvement" never fired (c > nop is never true, and
 //          GGImprovement was reset per operator) -> per-sweep flag + c == nop.
 //   FIX 3  tBest was uninitialized -> reachTime could stop the search before any operator ran.
@@ -141,7 +142,7 @@ int main(int argc, char *argv[]) {
     bool improvement = false, Gimprovement = false;
     int j = 0, nop = 4;
     std::array<int, 4> moves = permutations.getPermutationById(IDSEQ);
-    int current_mov = -1; //Inicio con el operador ó puedo determinar orden aleatorio en cada iteración
+    int current_mov = -1; //Orden fijo de operadores dado por IDSEQ durante toda la ejecución
 
 
     while(true){
@@ -149,20 +150,7 @@ int main(int argc, char *argv[]) {
 
         if (reachTime(t0, tBest, TMAX)) break; //Criterio de tiempo maximo de ejecución
 
-        // FIX 1: iteration 1 must use the order given by IDSEQ as-is; the random order only
-        // applies from iteration 2 on (before, the shuffle ran before the first operator).
-        if (j > 1){
-            int s = 0;
-            do{
-                int m1=currentSolution->random_int_number(0, nop-1);
-                int m2=currentSolution->random_int_number(0, nop-1);
-
-                int aux = moves[m1];
-                moves[m1] = moves[m2];
-                moves[m2] = aux;
-                s++;
-            }while(s < nop);
-        }
+        // FIX 1: keep the IDSEQ order fixed for the whole run (no per-iteration shuffle).
 
 //         for(int i=0; i < nop; i++)
 //             cout << moves[i] << "->";
